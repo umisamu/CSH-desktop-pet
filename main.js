@@ -1,7 +1,7 @@
 // CSH娘桌宠 · Electron 主进程
 // 负责：透明置顶窗口、拖动吸附、鼠标穿透、右键菜单、托盘、开机自启、多显示器、
 //       全局快捷键、番茄钟计时与统计、系统通知、好感度、定时提醒、自由漫游
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -30,6 +30,12 @@ const SKINS = {
 const ACTION_NAMES = {
   full: ['站立', '走路', '奔跑', '开心跳', '挥手', '坐姿', '趴睡', '加油', '委屈', '思考', '用电脑', '慌张'],
   half: ['开心', '思考', '期待', '睡觉', '生气', '害羞', '惊讶', '奶茶', '偷看'],
+};
+
+// 注意事项 / 版权声明（菜单「注意事项 / 关于」弹出）
+const NOTICE = {
+  message: '注意：本形象遵守CC BY-NC-SA 4.0协议，不允许商用，可以进行二次创作。',
+  detail: '*最终解释权归ClassSoftwareHub所有\n*形象设计by @林竹海寒',
 };
 
 // 气泡主题
@@ -240,6 +246,22 @@ function applySkin(skin) {
   saveConfig();
   rebuildMenu();
   notifyState();
+}
+
+// ---------- 注意事项 / 关于 ----------
+function showNotice() {
+  try {
+    dialog.showMessageBox({
+      type: 'info',
+      title: '注意事项',
+      message: NOTICE.message,
+      detail: NOTICE.detail,
+      buttons: ['知道了'],
+      noLink: true,
+    });
+  } catch (err) {
+    notify('注意事项', NOTICE.message + '\n' + NOTICE.detail);
+  }
 }
 
 // ---------- 系统通知 ----------
@@ -785,6 +807,8 @@ function buildMenuTemplate() {
         rebuildMenu();
       },
     },
+    { type: 'separator' },
+    { label: '注意事项 / 关于', click: () => showNotice() },
     { type: 'separator' },
     { label: '退出桌宠', click: () => { app.isQuiting = true; app.quit(); } },
   );
