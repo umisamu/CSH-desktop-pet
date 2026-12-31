@@ -10,7 +10,7 @@
 ---
 
 > **注意**：本形象遵守 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 协议，不允许商用，可以进行二次创作。
-> * 最终解释权归 ClassSoftwareHub 所有
+> * 最终解释权归 [ClassSoftwareHub](https://github.com/ClassSoftwareHub) 所有
 > * 形象设计 by @林竹海寒
 
 ---

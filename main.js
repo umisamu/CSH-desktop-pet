@@ -35,7 +35,7 @@ const ACTION_NAMES = {
 // 注意事项 / 版权声明（菜单「注意事项 / 关于」弹出）
 const NOTICE = {
   message: '注意：本形象遵守CC BY-NC-SA 4.0协议，不允许商用，可以进行二次创作。',
-  detail: '*最终解释权归ClassSoftwareHub所有\n*形象设计by @林竹海寒',
+  detail: '*最终解释权归ClassSoftwareHub所有（https://github.com/ClassSoftwareHub）\n*形象设计by @林竹海寒',
 };
 
 // 气泡主题
@@ -257,7 +257,7 @@ function showNotice() {
       message: NOTICE.message,
       detail: NOTICE.detail,
       buttons: ['知道了'],
-      noLink: true,
+      noLink: false,
     });
   } catch (err) {
     notify('注意事项', NOTICE.message + '\n' + NOTICE.detail);
