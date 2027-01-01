@@ -10,6 +10,22 @@ const ROOT = __dirname;
 const SRC_DIR = path.join(ROOT, 'src');
 const IS_DEV = process.argv.includes('--dev');
 
+// 启动日志：写到 %APPDATA%\CSH娘桌宠\startup.log，Windows 上启动异常时用来排查
+function logStartup(msg) {
+  try {
+    const dir = app.getPath('userData');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'startup.log'), `[${new Date().toISOString()}] ${msg}\n`);
+  } catch (_) { /* 写日志失败不影响启动 */ }
+}
+function fatalBox(title, err) {
+  const text = String((err && err.stack) || err);
+  logStartup(title + ': ' + text);
+  try { dialog.showErrorBox(title, text); } catch (_) { /* ignore */ }
+}
+process.on('uncaughtException', (err) => fatalBox('CSH娘桌宠启动失败', err));
+process.on('unhandledRejection', (err) => logStartup('unhandledRejection: ' + String((err && err.stack) || err)));
+
 // 自定义协议 pet://：让渲染进程可以用 XHR/fetch 读取 Live2D 模型资源（file:// 不支持 XHR）
 protocol.registerSchemesAsPrivileged([{
   scheme: 'pet',
@@ -611,6 +627,11 @@ function createWindow() {
   });
 
   win.setAlwaysOnTop(config.alwaysOnTop, 'screen-saver');
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => logStartup(`did-fail-load ${code} ${desc} ${url}`));
+  win.webContents.on('render-process-gone', (_e, d) => logStartup('render-process-gone ' + JSON.stringify(d)));
+  win.webContents.on('console-message', (_e, level, message) => {
+    if (level >= 3) logStartup('renderer error: ' + message);
+  });
   win.loadFile(path.join(ROOT, 'src', 'index.html'));
 
   win.once('ready-to-show', () => {
@@ -999,25 +1020,31 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    loadConfig();
-    ensureStats();
-    if (process.platform === 'win32') app.setAppUserModelId('com.lan.desktop.pet'); // Windows 通知需要
-    applyAutoLaunch(config.autoLaunch); // 同步系统里的自启状态
-    registerPetProtocol();
-    setupIPC();
-    createWindow();
-    createTray();
-    registerHotkeys();
-    scheduleRoam();
-    setInterval(() => {
-      remTick();
-      if (ensureStats()) { // 跨天：重置今日统计并刷新托盘
-        updateTrayTooltip();
-        send('pet:stats', statsSnapshot());
-        rebuildMenu();
-      }
-    }, 1000);
-    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+    logStartup(`app ready: pet ${app.getVersion()} / electron ${process.versions.electron} / ${process.platform}-${process.arch}`);
+    try {
+      loadConfig();
+      ensureStats();
+      if (process.platform === 'win32') app.setAppUserModelId('com.lan.desktop.pet'); // Windows 通知需要
+      applyAutoLaunch(config.autoLaunch); // 同步系统里的自启状态
+      try { registerPetProtocol(); } catch (err) { logStartup('registerPetProtocol 失败: ' + ((err && err.stack) || err)); }
+      setupIPC();
+      createWindow();
+      createTray();
+      registerHotkeys();
+      scheduleRoam();
+      setInterval(() => {
+        remTick();
+        if (ensureStats()) { // 跨天：重置今日统计并刷新托盘
+          updateTrayTooltip();
+          send('pet:stats', statsSnapshot());
+          rebuildMenu();
+        }
+      }, 1000);
+      app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+      logStartup('startup done');
+    } catch (err) {
+      fatalBox('CSH娘桌宠启动失败', err);
+    }
   });
 
   app.on('will-quit', () => { globalShortcut.unregisterAll(); clearTimeout(roamTimer); cancelRoam(true); });

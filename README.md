@@ -362,6 +362,8 @@ PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin
 
 ## 九、已知事项
 
+- **启动排查**：启动过程会写到 `%APPDATA%\CSH娘桌宠\startup.log`（主进程异常、页面加载失败、渲染进程崩溃都会记在里面）。如果双击没反应，先确认是**整包解压后**运行（不是直接在压缩包里双击 exe），再看这个日志；也可以在 PowerShell 里进到解压目录执行 `.\CSH娘桌宠.exe --enable-logging` 看控制台输出。
+
 - **未签名**：exe 基于官方 Electron 运行时改的资源，Windows 首次运行可能弹 SmartScreen；杀软偶有误报属正常。
 - **鼠标穿透**（`setIgnoreMouseEvents(..., {forward:true})`）只在 Windows / macOS 生效；Linux 上会自动降级为「不穿透」，不影响 Windows。
 - **全局快捷键**如果和其它软件冲突，可在菜单「全局快捷键」里关掉；此时 `Ctrl+Shift+H/T/P` 不生效。
