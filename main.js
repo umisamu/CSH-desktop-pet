@@ -328,7 +328,15 @@ function showNotice() {
 function notify(title, body) {
   try {
     if (!Notification.isSupported()) return;
-    new Notification({ title: title || 'CSH娘桌宠', body: body || '', silent: false }).show();
+    const opts = { title: title || 'CSH娘桌宠', body: body || '', silent: false };
+    // Linux 通知不认 .ico，显式给 PNG 图标；Windows / macOS 沿用应用自身图标
+    if (process.platform === 'linux') opts.icon = path.join(ROOT, 'build', 'tray.png');
+    const n = new Notification(opts);
+    // 点击通知时把桌宠唤到前台（Linux 下通知点击不会自动激活窗口）
+    n.on('click', () => {
+      if (win && !win.isDestroyed()) { win.show(); win.focus(); }
+    });
+    n.show();
   } catch (err) {
     console.error('[pet] notify failed', err);
   }

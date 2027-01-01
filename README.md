@@ -389,10 +389,42 @@ PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin
 - **未签名**：exe 基于官方 Electron 运行时改的资源，Windows 首次运行可能弹 SmartScreen；杀软偶有误报属正常。
 - **鼠标穿透**（`setIgnoreMouseEvents(..., {forward:true})`）只在 Windows / macOS 生效；Linux 上会自动降级为「不穿透」，不影响 Windows。
 - **全局快捷键**如果和其它软件冲突，可在菜单「全局快捷键」里关掉；此时 `Ctrl+Shift+H/T/P` 不生效。
-- **系统通知**（番茄钟完成、护眼提醒）走 Windows 通知中心；被系统「专注助手 / 勿扰」屏蔽时不会弹，但桌宠本体仍会说话。
+- **系统通知**（番茄钟完成、护眼提醒）走 Windows 通知中心；被系统「专注助手 / 勿扰」屏蔽时不会弹，但桌宠本体仍会说话。Linux 下同样可用（需要桌面会话提供 `org.freedesktop.Notifications` 服务，如 `xfce4-notifyd`），点击通知会把桌宠唤到前台。
 - 新皮肤的十二宫格是从白底 JPG 抠的，边缘会有极轻微的 JPEG 压缩痕迹；身体内部的白衣服是完整的（只去除与画面边缘连通的白色）。
-- **Live2D 需要 WebGL**：极老的显卡 / 远程桌面 / 虚拟机没有 WebGL 时会自动退回全身动作静态皮肤；普通 Windows 10/11 机器都自带可用驱动。
+- **Live2D 需要 WebGL**：极老的显卡 / 远程桌面 / 虚拟机没有 WebGL 时会自动退回全身动作静态皮肤；普通 Windows 10/11 机器都自带可用驱动。运行时切到 Live2D 若渲染画面为空（如软件 WebGL 下着色器编译失败），也会自动退回全身动作皮肤，详见第十节。
 - Live2D 页面 CSP 中开启了 `'unsafe-eval'`（pixi.js v6 渲染管线需要），页面只加载本地脚本、不加载任何远程内容；Electron 打包后不会再显示安全警告。
 - 打包体积约 265 MB（Electron 运行时本身 + Live2D 运行库与模型约 7 MB）。
 - 只打了 **win32-x64**；ARM 版 Windows 未打包。
 - 「开机自启」写的是当前用户注册表 `HKCU\...\Run`，移动 exe 位置后需要在菜单里重新开关一次。
+
+---
+
+## 十、Linux 适配与 Live2D 渲染自检（新增改动）
+
+### 1. 桌面通知（`main.js` → `notify()`）
+
+- Linux 下通知不认 `.ico`，显式传入 PNG 图标 `build/tray.png`；
+- 点击系统通知时把桌宠唤到前台（`win.show(); win.focus()`），Linux 下通知点击不会自动激活窗口；
+- Linux 上要弹出系统通知，需要桌面会话里有通知服务（如 `xfce4-notifyd`），且进程要继承会话的 `DBUS_SESSION_BUS_ADDRESS`。
+
+### 2. 切换形象后桌宠消失：原因与修复（`src/renderer.js`）
+
+**现象**：从「全身动作 / 半身表情」切到「Live2D」时，桌宠可能整个消失，只剩空白。
+
+**原因**：在没有 GPU 的环境（WebGL 走 SwiftShader 软件渲染，如 Linux 沙箱、远程桌面、部分虚拟机）下，
+运行中**首次**创建 Live2D 渲染器时，Cubism 的顶点着色器会编译失败
+（控制台 `Vertex shader compile error!`，随后 `getAttribLocation` 抛 `TypeError`），
+模型一帧都没有画出来（画布采样 alpha 恒为 0）。
+原代码的容错只处理了「Live2D 模型加载失败 → 退回全身动作皮肤」，
+没有覆盖「模型加载成功但渲染画面为空」的情况，于是桌宠直接隐身。
+
+**修复（渲染自检逻辑）**：
+
+1. 切换到 Live2D 且渲染器尚未初始化时，不再强行在运行中创建，而是**重载渲染页面**，
+   让 Live2D 走启动路径初始化（`main.js` 里 `config.skin` 已保存为 `live2d`，重载后 `init()` 会直接按 live2d 启动）；
+2. **画面自检 `ensureLive2dRendered()`**：Live2D 初始化完成后 1.5 秒采样画布（`l2dRenderBlank()`），
+   若整幅画布透明（渲染失败），自动回退到「全身动作」皮肤并保存配置、气泡提示，桌宠不再消失；
+3. Live2D 已确认加载失败（如无 WebGL，`l2d.failed`）时，忽略切换到 live2d 的请求，避免切进空白皮肤。
+
+**验证**：无 GPU 的 Linux 沙箱中，`full` 皮肤启动 → 切 Live2D → 触发自检 → 自动回退到全身动作皮肤（可见）；
+已成功初始化过 Live2D 的进程切到 full 再切回 live2d 渲染正常。

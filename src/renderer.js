@@ -270,6 +270,7 @@
       app.renderer.on('resize', fitLive2d);
       if (SK.isLive2d && st.role) l2dApplyExpression(st.role, true);
       document.documentElement.dataset.live2d = 'ready';
+      if (SK.isLive2d) ensureLive2dRendered(1500);
       window.__cshL2d = {
         app: app,
         model: model,
@@ -313,6 +314,36 @@
   }
   function l2dStop() {
     if (l2d.app) l2d.app.ticker.stop();
+  }
+
+  /** 采样 Live2D 画布，判断是否真的画出了内容（全透明 = 渲染失败） */
+  function l2dRenderBlank() {
+    if (!l2d.canvas) return false;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 12; c.height = 12;
+      const x = c.getContext('2d');
+      x.drawImage(l2d.canvas, 0, 0, 12, 12);
+      const d = x.getImageData(0, 0, 12, 12).data;
+      let sum = 0;
+      for (let i = 3; i < d.length; i += 4) sum += d[i];
+      return sum === 0;
+    } catch (_) { return false; }
+  }
+
+  /** Live2D 渲染失败（如无 GPU 的软件 WebGL 下顶点着色器编译失败）时，
+   *  自动切回全身动作皮肤并提示，避免"切到 Live2D 后桌宠直接消失"。 */
+  function ensureLive2dRendered(ms) {
+    setTimeout(() => {
+      if (!SK.isLive2d) return;
+      if (!l2dRenderBlank()) return;
+      console.warn('[pet] Live2D 画面为空（渲染失败），自动回退到全身动作皮肤');
+      say('Live2D 渲染不出来，先换回全身动作啦～');
+      try {
+        if (api && api.setSkin) { api.setSkin('full'); return; }
+      } catch (_) { /* ignore */ }
+      applySkin('full');
+    }, ms || 1500);
   }
 
   function l2dApplyExpression(role, force) {
@@ -526,12 +557,23 @@
   // ---------- 皮肤切换 ----------
   function applySkin(id) {
     if (!SKINS[id] || id === skinId) return;
+    // Live2D 加载失败过（例如环境没有 WebGL）：保持当前皮肤，不再切过去隐身
+    if (id === 'live2d' && l2d.failed) return;
+    // 运行中「首次」初始化 Live2D 时，部分无 GPU 环境（软件 WebGL）会顶点着色器编译失败，
+    // 模型画不出来、桌宠直接消失；此时改为重载渲染页面，让 Live2D 走启动路径初始化。
+    // 注：main.js 里 config.skin 已经保存为 live2d，重载后 init() 会直接按 live2d 启动。
+    if (id === 'live2d' && !l2d.ready) {
+      console.log('[pet] Live2D 首次切换到：重载页面以启动路径初始化');
+      location.reload();
+      return;
+    }
     skinId = id;
     SK = SKINS[id];
     stage.classList.toggle('live2d', !!SK.isLive2d);
     if (SK.isLive2d) {
       ensureLive2d();
       l2dStart();
+      if (l2d.ready) ensureLive2dRendered(1500);
     } else {
       l2dStop();
       preloadAlpha(id);
