@@ -1,10 +1,9 @@
 // CSH娘桌宠 · Electron 主进程
 // 负责：透明置顶窗口、拖动吸附、鼠标穿透、右键菜单、托盘、开机自启、多显示器、
 //       全局快捷键、番茄钟计时与统计、系统通知、好感度、定时提醒、自由漫游
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { pathToFileURL } = require('node:url');
 
 const ROOT = __dirname;
 const SRC_DIR = path.join(ROOT, 'src');
@@ -32,8 +31,20 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
 }]);
 
+const PET_MIME = {
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.moc3': 'application/octet-stream',
+  '.cdi3': 'application/json; charset=utf-8',
+  '.exp3': 'application/json; charset=utf-8',
+  '.motion3': 'application/json; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+};
+
 function registerPetProtocol() {
-  protocol.handle('pet', (request) => {
+  protocol.handle('pet', async (request) => {
     try {
       const u = new URL(request.url);
       const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
@@ -41,7 +52,10 @@ function registerPetProtocol() {
       if (file !== SRC_DIR && !file.startsWith(SRC_DIR + path.sep)) {
         return new Response('Forbidden', { status: 403 });
       }
-      return net.fetch(pathToFileURL(file).toString());
+      // 直接用 fs 读取（兼容 asar 打包），不走 net.fetch(file://)
+      const buf = await fs.promises.readFile(file);
+      const type = PET_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      return new Response(buf, { status: 200, headers: { 'Content-Type': type, 'Cache-Control': 'no-cache' } });
     } catch (_) {
       return new Response('Not Found', { status: 404 });
     }

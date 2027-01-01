@@ -293,10 +293,12 @@
 npm install          # 装 electron（若国内慢：ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/）
 npm start            # 直接跑
 npm run dev          # 跑 + 打开开发者工具
-npm run pack:win     # 打 Windows 免安装包 → dist/CSH娘桌宠-win32-x64/ 及同名 zip
+npm run pack:win         # 打 Windows 免安装包 → dist/CSH娘桌宠-win32-x64/ 及同名 zip
+npm run pack:win:builder # 用 electron-builder 打包（asar + 正式 exe 资源/图标改写）→ dist-builder/CSH-desktop-pet-win32-x64-<版本>.zip
 ```
 
-`pack:win` 不依赖 electron-builder / wine：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息。
+`pack:win:builder` 使用标准 **electron-builder 26**（`package.json` 的 `build` 字段配置，win zip x64 目标，`asar: true`）；Linux 上打 Windows 包需要安装 `wine64` 来改写 exe 资源（图标 / 版本信息），新版安装包以它为准。
+`pack:win` 是早先的自写打包脚本，不依赖 electron-builder / wine：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息。
 
 ### 项目结构
 

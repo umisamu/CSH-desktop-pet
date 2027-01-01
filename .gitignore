@@ -5,3 +5,4 @@ dist/
 .anim/
 .preview/
 *.log
+dist-builder/

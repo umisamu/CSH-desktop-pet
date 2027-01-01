@@ -1,7 +1,7 @@
 {
   "name": "lan-desktop-pet",
   "productName": "CSH娘桌宠",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "一只半身的蓝发 Q 版桌面宠物（Electron）",
   "main": "main.js",
   "private": true,
@@ -10,10 +10,43 @@
     "dev": "electron . --dev",
     "assets": "python scripts/prepare_assets.py",
     "icons": "python scripts/make_icons.py",
-    "pack:win": "node scripts/build-win.js"
+    "pack:win": "node scripts/build-win.js",
+    "pack:win:builder": "electron-builder --win zip --x64"
   },
   "devDependencies": {
     "electron": "31.7.7",
+    "electron-builder": "^26.18.0",
     "resedit": "^2.0.3"
+  },
+  "author": "Umisamu林竹海寒 <umisamu@outlook.com>",
+  "build": {
+    "appId": "com.lan.desktop.pet",
+    "productName": "CSH娘桌宠",
+    "directories": {
+      "output": "dist-builder"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/**/*",
+      "package.json",
+      "LICENSE",
+      "README.md"
+    ],
+    "asar": true,
+    "electronVersion": "31.7.7",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "artifactName": "CSH-desktop-pet-win32-x64-${version}.${ext}"
   }
 }
