@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('pet', {
   setTalk: (v) => ipcRenderer.invoke('pet:set-talk', v),
   setSkin: (s) => ipcRenderer.invoke('pet:set-skin', s),
   quit: () => ipcRenderer.invoke('pet:quit'),
+  checkUpdate: () => ipcRenderer.invoke('pet:check-update'),
 
   // 番茄钟 / 通知 / 快捷键状态
   pomodoroStart: (mode) => ipcRenderer.invoke('pet:pomodoro-start', mode),

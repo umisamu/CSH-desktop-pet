@@ -1,7 +1,7 @@
 // CSH娘桌宠 · Electron 主进程
 // 负责：透明置顶窗口、拖动吸附、鼠标穿透、右键菜单、托盘、开机自启、多显示器、
 //       全局快捷键、番茄钟计时与统计、系统通知、好感度、定时提醒、自由漫游
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol, shell, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -706,6 +706,114 @@ function applyAutoLaunch(on) {
   rebuildMenu();
 }
 
+// ---------- 检查更新（读取 GitHub 仓库文件比对版本） ----------
+// 主源：读取 main 分支 package.json 里的 version（raw.githubusercontent.com）
+// 备用源：GitHub Releases 最新一版的 tag_name
+const REPO_RELEASES_URL = 'https://github.com/umisamu/CSH-desktop-pet/releases';
+const GITHUB_VERSION_URL = 'https://raw.githubusercontent.com/umisamu/CSH-desktop-pet/main/package.json';
+const GITHUB_LATEST_API = 'https://api.github.com/repos/umisamu/CSH-desktop-pet/releases/latest';
+
+/** 比较语义化版本号：a > b 返回 1，相等 0，a < b 返回 -1 */
+function compareVersions(a, b) {
+  const pa = String(a || '0').replace(/^v/i, '').split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || '0').replace(/^v/i, '').split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+async function fetchJsonWithTimeout(fetchFn, url, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 15000);
+  try {
+    const res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'CSH-desktop-pet-updater' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 检查更新；默认读 GitHub 上的 package.json，测试可传 url / fetchImpl / showDialog:false */
+async function checkUpdates(opts) {
+  opts = opts || {};
+  const showDialog = opts.showDialog !== false;
+  const current = app.getVersion();
+  const fetchFn = opts.fetchImpl || ((u, o) => net.fetch(u, Object.assign({}, o, { redirect: 'follow' })));
+  let latest = null;
+  let lastErr = null;
+  try {
+    if (opts.url) {
+      const data = await fetchJsonWithTimeout(fetchFn, opts.url, opts.timeoutMs);
+      latest = data.version || (data.tag_name ? String(data.tag_name).replace(/^v/i, '') : null);
+      if (!latest) throw new Error('远端文件中没有 version 字段');
+    } else {
+      try {
+        const data = await fetchJsonWithTimeout(fetchFn, GITHUB_VERSION_URL, opts.timeoutMs);
+        if (!data.version) throw new Error('package.json 中缺少 version');
+        latest = String(data.version).replace(/^v/i, '');
+      } catch (e1) {
+        lastErr = e1;
+        // 回退：读取 GitHub Releases 最新版本
+        const data2 = await fetchJsonWithTimeout(fetchFn, GITHUB_LATEST_API, opts.timeoutMs);
+        if (!data2.tag_name) throw new Error('无法从 GitHub 获取版本号');
+        latest = String(data2.tag_name).replace(/^v/i, '');
+      }
+    }
+    const hasUpdate = compareVersions(latest, current) > 0;
+    const releaseUrl = opts.releaseUrl || (REPO_RELEASES_URL + '/latest');
+    logStartup(`检查更新: current=${current} latest=${latest} hasUpdate=${hasUpdate}`);
+    if (showDialog) {
+      try {
+        if (hasUpdate) {
+          const r = await dialog.showMessageBox(win || undefined, {
+            type: 'info',
+            title: '发现新版本',
+            message: `发现新版本 v${latest}（当前 v${current}）`,
+            detail: '是否打开 GitHub Release 页面下载安装器？',
+            buttons: ['前往下载', '稍后再说'],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          if (r.response === 0) await shell.openExternal(releaseUrl);
+        } else {
+          await dialog.showMessageBox(win || undefined, {
+            type: 'info',
+            title: '检查更新',
+            message: '当前已是最新版本',
+            detail: `当前版本：v${current}　远端版本：v${latest}`,
+            buttons: ['知道了'],
+            defaultId: 0,
+          });
+        }
+      } catch (_) { /* 弹窗不可用时忽略 */ }
+    }
+    return { ok: true, current, latest, hasUpdate, releaseUrl };
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    logStartup('检查更新失败: ' + msg + (lastErr ? (' (主源: ' + lastErr.message + ')') : ''));
+    if (showDialog) {
+      try {
+        const r = await dialog.showMessageBox(win || undefined, {
+          type: 'warning',
+          title: '检查更新失败',
+          message: '暂时无法连接到 GitHub 检查更新',
+          detail: msg + '\n\n可能是网络问题或 GitHub 被网络策略限制，也可以手动打开 Release 页查看最新版本。',
+          buttons: ['打开 Release 页', '关闭'],
+          defaultId: 1,
+          cancelId: 1,
+        });
+        if (r.response === 0) await shell.openExternal(REPO_RELEASES_URL + '/latest');
+      } catch (_) { /* ignore */ }
+    }
+    return { ok: false, current, error: msg };
+  }
+}
+
 function buildMenuTemplate() {
   const remain = pomoRemain();
   const mm = String(Math.floor(remain / 60)).padStart(2, '0');
@@ -873,6 +981,7 @@ function buildMenuTemplate() {
       },
     },
     { type: 'separator' },
+    { label: '检查更新', click: () => { checkUpdates({ manual: true }); } },
     { label: '注意事项 / 关于', click: () => showNotice() },
     { type: 'separator' },
     { label: '退出桌宠', click: () => { app.isQuiting = true; app.quit(); } },
@@ -1022,6 +1131,7 @@ function setupIPC() {
 
   // 今日统计
   ipcMain.handle('pet:stats', () => statsSnapshot());
+  ipcMain.handle('pet:check-update', () => checkUpdates({ manual: true }));
 }
 
 // ---------- 生命周期 ----------
@@ -1066,3 +1176,5 @@ if (!gotLock) {
   // 托盘常驻，不随窗口关闭而退出
   app.on('window-all-closed', (e) => { e.preventDefault && e.preventDefault(); });
 }
+
+module.exports = { compareVersions, checkUpdates, buildMenuTemplate };
