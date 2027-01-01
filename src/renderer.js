@@ -5,7 +5,7 @@
   'use strict';
 
   // 三套皮肤：
-  //  live2d —— CSH娘 Live2D 模型（pixi.js + pixi-live2d-display，assets/live2d/CSH）
+  //  live2d —— CSH娘 Live2D 模型（pixi.js + pixi-live2d-display，assets/live2d/csh）
   //  full —— 新的全身动作十二宫格（assets/full/emote1..12.png）
   //  half —— 原来的半身九表情（assets/emote1..9.png）
   // roles 里是「语义角色 → 素材编号」；后面重复的别名让通用交互（点击/悬停/番茄钟）在各套皮肤都能用。
@@ -220,7 +220,7 @@
     sleep: '慵懒微闭', sad: '慵懒微闭',
     stand: null, walk: null, run: null, sit: null, work: null, thinking: null,
   };
-  const L2D_MODEL_URL = 'pet://app/assets/live2d/CSH/CSH.model3.json';
+  const L2D_MODEL_URL = 'pet://app/assets/live2d/csh/csh.model3.json';
 
   const l2d = {
     app: null,

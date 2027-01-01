@@ -107,7 +107,7 @@
 
 右键菜单 → **皮肤** → 「Live2D（CSH娘）」/「全身动作（新）」/「半身表情（原）」，切换立即生效，并记在配置里。
 
-- **Live2D（默认）**：`src/assets/live2d/CSH/` —— CSH 的 Live2D（Cubism 4）模型：`CSH.model3.json` + `CSH.moc3` + 贴图 + 物理 + 待机动作 + 4 个表情。
+- **Live2D（默认）**：`src/assets/live2d/csh/` —— CSH 的 Live2D（Cubism 4）模型（新版模型）：`csh.model3.json` + `csh.moc3` + 贴图 + 物理 + 待机动作 + 4 个表情。
   - 运行时：`src/vendor/pixi.min.js`（PixiJS 6.5.10）、`src/vendor/live2dcubismcore.min.js`（Live2D Cubism Core 5.1）、`src/vendor/pixi-live2d-display.min.js`（pixi-live2d-display 0.4.0 cubism4 构建）。
   - 模型资源通过自定义 `pet://` 协议本地读取（不联网）；画布透明、可拖动 / 翻转 / 晃动，透明处仍然鼠标穿透（对 WebGL 画布做透明度采样命中）。
   - 语义角色 → 表情映射：开心/兴奋/挥手/喝奶茶 → 开心；害羞/偷看 → 俏皮眨眼；惊讶/慌张/生气 → 惊讶；睡觉/委屈 → 慵懒微闭；其余角色回到中性表情（呼吸 + 眨眼 + 待机动作照常播放）。
@@ -214,7 +214,7 @@
 ## 四·补二、v1.4 新增：Live2D 皮肤
 
 - 新增第三套皮肤 **Live2D（CSH娘）**，并设为新安装的默认皮肤；旧配置里选过的静态皮肤保持不变，可在右键菜单「皮肤」里随时切换。
-- 使用 CSH 的 Cubism 4 模型（`src/assets/live2d/CSH`），pixi.js + pixi-live2d-display 本地渲染（`src/vendor/`，不联网、不走 CDN）。
+- 使用 CSH 的 Cubism 4 模型（`src/assets/live2d/csh`），pixi.js + pixi-live2d-display 本地渲染（`src/vendor/`，不联网、不走 CDN）。
 - 自带呼吸、眨眼、待机动作与 4 个表情（开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭），与点击、摸头、悬停、拖动、喂奶茶、番茄钟、提醒、好感度升级、随机表演等全部交互打通（映射见第五节）。
 - 画布透明：拖动、晃动、漫游翻转、悬浮渐隐等既有效果照常；透明区域依旧鼠标穿透（对 WebGL 画布逐像素采样 alpha）。
 - 新增 `test/live2d.js` 自动化测试；加载失败（无 WebGL）时自动回退到全身动作静态皮肤。

@@ -1,12 +1,12 @@
 {
   "Version": 3,
   "FileReferences": {
-    "Moc": "CSH.moc3",
+    "Moc": "csh.moc3",
     "Textures": [
-      "CSH.2048/texture_00.png"
+      "csh.2048/texture_00.png"
     ],
-    "Physics": "CSH.physics3.json",
-    "DisplayInfo": "CSH.cdi3.json",
+    "Physics": "csh.physics3.json",
+    "DisplayInfo": "csh.cdi3.json",
     "Expressions": [
       {
         "Name": "开心",
