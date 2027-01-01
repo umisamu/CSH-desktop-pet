@@ -1,12 +1,36 @@
 // CSH娘桌宠 · Electron 主进程
 // 负责：透明置顶窗口、拖动吸附、鼠标穿透、右键菜单、托盘、开机自启、多显示器、
 //       全局快捷键、番茄钟计时与统计、系统通知、好感度、定时提醒、自由漫游
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
 
 const ROOT = __dirname;
+const SRC_DIR = path.join(ROOT, 'src');
 const IS_DEV = process.argv.includes('--dev');
+
+// 自定义协议 pet://：让渲染进程可以用 XHR/fetch 读取 Live2D 模型资源（file:// 不支持 XHR）
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'pet',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
+}]);
+
+function registerPetProtocol() {
+  protocol.handle('pet', (request) => {
+    try {
+      const u = new URL(request.url);
+      const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+      const file = path.resolve(SRC_DIR, rel);
+      if (file !== SRC_DIR && !file.startsWith(SRC_DIR + path.sep)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      return net.fetch(pathToFileURL(file).toString());
+    } catch (_) {
+      return new Response('Not Found', { status: 404 });
+    }
+  });
+}
 
 // 窗口尺寸（宽, 高）。宽 = 立绘显示宽度，高 = 宽 + 顶部气泡区。
 const SIZES = {
@@ -15,7 +39,8 @@ const SIZES = {
   large: { w: 440, h: 540 },
 };
 
-// 皮肤：两套素材。roles 的顺序 = 素材编号 1..N（同时也是菜单里“换个表情”的顺序）
+// 皮肤：三套素材。roles 的顺序 = 素材编号 1..N（同时也是菜单里“换个表情”的顺序）
+// live2d 使用 pixi.js + pixi-live2d-display（Cubism 4）实时渲染 CSH 娘模型
 const SKINS = {
   full: {
     label: '全身动作（新）',
@@ -25,11 +50,16 @@ const SKINS = {
     label: '半身表情（原）',
     roles: ['happy', 'thinking', 'excited', 'sleep', 'angry', 'shy', 'surprised', 'drink', 'peek'],
   },
+  live2d: {
+    label: 'Live2D（CSH娘）',
+    roles: ['happy', 'excited', 'shy', 'surprised', 'sleep', 'angry', 'thinking', 'peek', 'drink', 'sad'],
+  },
 };
 
 const ACTION_NAMES = {
   full: ['站立', '走路', '奔跑', '开心跳', '挥手', '坐姿', '趴睡', '加油', '委屈', '思考', '用电脑', '慌张'],
   half: ['开心', '思考', '期待', '睡觉', '生气', '害羞', '惊讶', '奶茶', '偷看'],
+  live2d: ['开心', '兴奋', '害羞', '惊讶', '睡觉', '生气', '思考', '偷看', '喝奶茶', '委屈'],
 };
 
 // 注意事项 / 版权声明（菜单「注意事项 / 关于」弹出）
@@ -62,7 +92,7 @@ const FEED_COOLDOWN = 25000;
 
 const DEFAULTS = {
   size: 'medium',
-  skin: 'full',       // 'full' 新的全身动作十二宫格 / 'half' 原来的半身九表情
+  skin: 'live2d',     // 'live2d' Live2D 模型 / 'full' 全身动作十二宫格 / 'half' 半身九表情
   alwaysOnTop: true,
   autoLaunch: false,
   talk: true,
@@ -238,7 +268,7 @@ function notifyState() {
   });
 }
 
-/** 切换皮肤（新全身动作 / 原半身表情） */
+/** 切换皮肤（Live2D / 新全身动作 / 原半身表情） */
 function applySkin(skin) {
   if (!SKINS[skin]) return;
   if (config.skin === skin) { notifyState(); return; }
@@ -973,6 +1003,7 @@ if (!gotLock) {
     ensureStats();
     if (process.platform === 'win32') app.setAppUserModelId('com.lan.desktop.pet'); // Windows 通知需要
     applyAutoLaunch(config.autoLaunch); // 同步系统里的自启状态
+    registerPetProtocol();
     setupIPC();
     createWindow();
     createTray();

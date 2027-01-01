@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; img-src 'self' file: data: blob: pet:; style-src 'self' 'unsafe-inline'; connect-src 'self' pet: data: blob:; font-src 'self' data:" />
   <title>CSH娘桌宠</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -32,10 +32,17 @@
     </div>
 
     <div id="pet-wrap">
-      <div id="pet-flip"><img id="pet" src="assets/emote1.png" alt="" draggable="false" /></div>
+      <div id="pet-flip">
+        <img id="pet" src="assets/emote1.png" alt="" draggable="false" />
+        <!-- Live2D 皮肤的画布容器（pixi.js 渲染，仅 live2d 皮肤显示） -->
+        <div id="l2d-host"></div>
+      </div>
     </div>
   </div>
   <script src="lines.js"></script>
+  <script src="vendor/pixi.min.js"></script>
+  <script src="vendor/live2dcubismcore.min.js"></script>
+  <script src="vendor/pixi-live2d-display.min.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

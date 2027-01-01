@@ -2,9 +2,10 @@
 
 一只蓝发 Q 版的桌面小人，常驻桌面。透明无边框窗口，不吃性能。
 
-**两套皮肤可切换**：
+**三套皮肤可切换**：
 
-- **全身动作（新，默认）**：十二宫格全身立绘（站立 / 走路 / 奔跑 / 开心跳 / 挥手 / 坐姿 / 趴睡 / 加油 / 委屈 / 思考 / 用电脑 / 慌张）
+- **Live2D（默认）**：CSH娘 Live2D 模型实时渲染（pixi.js + pixi-live2d-display / Cubism 4），自带呼吸、眨眼、待机动作与 4 个表情（开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭）
+- **全身动作（新）**：十二宫格全身立绘（站立 / 走路 / 奔跑 / 开心跳 / 挥手 / 坐姿 / 趴睡 / 加油 / 委屈 / 思考 / 用电脑 / 慌张）
 - **半身表情（原）**：最初那 9 张半身表情素材，完整保留
 
 ---
@@ -19,7 +20,11 @@
 
 ## 效果预览
 
-**新皮肤 · 全身动作十二宫格**（截图来自真实 Electron 渲染，小字为触发场景）：
+**新皮肤 · Live2D 模型**（待机 / 睡着）：
+
+![Live2D 待机](docs/preview-live2d.png) ![Live2D 睡着](docs/preview-live2d-sleep.png)
+
+**全身动作皮肤 · 十二宫格**（截图来自真实 Electron 渲染，小字为触发场景）：
 
 ![新皮肤十二宫格](docs/preview-emotes-full.png)
 
@@ -63,7 +68,7 @@
 
 | 操作 | 反应 |
 | --- | --- |
-| **单击** 角色身体 | 随机反应：害羞 / 吓一跳 / 生气 / 开心 / 喝奶茶（新皮肤对应：挥手 / 慌张 / 委屈 / 开心跳 / 用电脑），并冒一句台词 |
+| **单击** 角色身体 | 随机反应：害羞 / 吓一跳 / 生气 / 开心 / 喝奶茶（Live2D 对应：俏皮眨眼 / 惊讶 / 惊讶 / 开心 / 开心；全身皮肤对应：挥手 / 慌张 / 委屈 / 开心跳 / 用电脑），并冒一句台词 |
 | **单击** 角色头部 | **摸头** → 害羞或开心，说摸头专属台词 |
 | **双击** 角色 | 兴奋（跳一下） |
 | **鼠标停在角色上** 1.4 秒 | 偶尔走过来偷看 / 害羞（30 秒冷却一次） |
@@ -71,7 +76,7 @@
 | 松手位置靠近**屏幕底边** | 自动贴底站立（下半身被屏幕边缘裁掉，最自然的「从桌面边缘冒出来」） |
 | 松手位置靠近**左右边缘** | 自动靠边吸附 |
 | 拖到**半空** | 底部自动渐变融出，不会出现一条硬切口 |
-| **什么都不做 90 秒** | 抱着团子睡着（新皮肤：趴着睡）；点一下叫醒 |
+| **什么都不做 90 秒** | 抱着团子睡着（Live2D：慵懒微闭；全身皮肤：趴着睡）；点一下叫醒 |
 | **平时** | 每 20~35 秒自己换个动作；偶尔自言自语；深夜/早上/饭点会说对应的话 |
 | **托盘图标** 单击 | 显示 / 隐藏桌宠 |
 | **托盘图标** 双击 | 把桌宠叫回屏幕右下角并贴底 |
@@ -90,14 +95,21 @@
 
 ---
 
-## 三、皮肤（两套素材）
+## 三、皮肤（三套素材）
 
-右键菜单 → **皮肤** → 「全身动作（新）」/「半身表情（原）」，切换立即生效，并记在配置里。
+右键菜单 → **皮肤** → 「Live2D（CSH娘）」/「全身动作（新）」/「半身表情（原）」，切换立即生效，并记在配置里。
 
-- 新皮肤（默认）：`src/assets/full/emote1..12.png` —— 十二宫格全身动作，从你给的 4×3 白底拼图处理而来（自动去白底、抠出 12 个动作、装饰符号跟着各自的动作走）。
-- 原皮肤：`src/assets/emote1..9.png` —— 最初的 9 张半身表情，未改动。
+- **Live2D（默认）**：`src/assets/live2d/CSH/` —— CSH 的 Live2D（Cubism 4）模型：`CSH.model3.json` + `CSH.moc3` + 贴图 + 物理 + 待机动作 + 4 个表情。
+  - 运行时：`src/vendor/pixi.min.js`（PixiJS 6.5.10）、`src/vendor/live2dcubismcore.min.js`（Live2D Cubism Core 5.1）、`src/vendor/pixi-live2d-display.min.js`（pixi-live2d-display 0.4.0 cubism4 构建）。
+  - 模型资源通过自定义 `pet://` 协议本地读取（不联网）；画布透明、可拖动 / 翻转 / 晃动，透明处仍然鼠标穿透（对 WebGL 画布做透明度采样命中）。
+  - 语义角色 → 表情映射：开心/兴奋/挥手/喝奶茶 → 开心；害羞/偷看 → 俏皮眨眼；惊讶/慌张/生气 → 惊讶；睡觉/委屈 → 慵懒微闭；其余角色回到中性表情（呼吸 + 眨眼 + 待机动作照常播放）。
+  - 显卡驱动不支持 WebGL 时会在本次会话自动退回「全身动作」静态皮肤，不会变成隐形桌宠。
+- 全身动作皮肤：`src/assets/full/emote1..12.png` —— 十二宫格全身动作，从 4×3 白底拼图处理而来（自动去白底、抠出 12 个动作、装饰符号跟着各自的动作走）。
+- 半身表情皮肤：`src/assets/emote1..9.png` —— 最初的 9 张半身表情，未改动。
 
-两套皮肤共用同一套交互逻辑（点击 / 双击 / 摸头 / 悬停 / 拖动 / 番茄钟 / 报时…），只是角色画面与动作不同。
+三套皮肤共用同一套交互逻辑（点击 / 双击 / 摸头 / 悬停 / 拖动 / 番茄钟 / 报时…），只是角色画面与动作不同。
+
+> Live2D 相关许可：CSH娘模型沿用上方 CC BY-NC-SA 4.0（不可商用，二次创作需署名并以相同方式共享）；PixiJS 与 pixi-live2d-display 为 MIT；`live2dcubismcore.min.js` 为 Live2D 公司专有组件，随 Live2D Cubism SDK for Web 分发，需遵守 [Live2D Proprietary Software License](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html)（本项目的非商用分发属于其允许范围）。
 
 ---
 
@@ -191,9 +203,29 @@
 
 ---
 
+## 四·补二、v1.4 新增：Live2D 皮肤
+
+- 新增第三套皮肤 **Live2D（CSH娘）**，并设为新安装的默认皮肤；旧配置里选过的静态皮肤保持不变，可在右键菜单「皮肤」里随时切换。
+- 使用 CSH 的 Cubism 4 模型（`src/assets/live2d/CSH`），pixi.js + pixi-live2d-display 本地渲染（`src/vendor/`，不联网、不走 CDN）。
+- 自带呼吸、眨眼、待机动作与 4 个表情（开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭），与点击、摸头、悬停、拖动、喂奶茶、番茄钟、提醒、好感度升级、随机表演等全部交互打通（映射见第五节）。
+- 画布透明：拖动、晃动、漫游翻转、悬浮渐隐等既有效果照常；透明区域依旧鼠标穿透（对 WebGL 画布逐像素采样 alpha）。
+- 新增 `test/live2d.js` 自动化测试；加载失败（无 WebGL）时自动回退到全身动作静态皮肤。
+
+---
+
 ## 五、表情 / 动作对应的状态
 
-### 新皮肤：全身动作十二宫格
+### Live2D：语义角色 → 表情
+
+| 表情 | 触发角色 | 说明 |
+| --- | --- | --- |
+| 开心 | happy / excited / greet / drink | 开心、兴奋、双击、喂奶茶等 |
+| 俏皮眨眼 | shy / peek | 摸头、害羞、悬停偷看 |
+| 惊讶 | surprised / panic / angry | 吓一跳、拖动、慌张、生气 |
+| 慵懒微闭 | sleep / sad | 睡着 / 委屈 |
+| （中性） | stand / walk / run / sit / work / thinking | 清除表情，保留呼吸 / 眨眼 / 待机动作 |
+
+### 全身动作皮肤：十二宫格
 
 | 编号 | 动作 | 在桌宠里的用途 |
 | --- | --- | --- |
@@ -275,12 +307,17 @@ desktop-pet/
 ├── src/
 │   ├── index.html
 │   ├── style.css       呼吸/跳动/摇晃等动画、底部渐隐遮罩、气泡/番茄钟胶囊/HUD/面板样式、四套主题变量
-│   ├── renderer.js     双皮肤表情状态机、点击/双击/摸头/悬停/拖动、逐像素鼠标命中、定时行为、随机表演、
-│   │                   好感度 HUD、石头剪刀布/提醒面板、漫游朝向、TTS 语音开关
+│   ├── renderer.js     三皮肤表情状态机（含 Live2D 加载/表情映射/画布透明度命中）、点击/双击/摸头/悬停/拖动、
+│   │                   逐像素鼠标命中、定时行为、随机表演、好感度 HUD、石头剪刀布/提醒面板、漫游朝向、TTS 语音开关
 │   ├── lines.js        台词表
+│   ├── vendor/
+│   │   ├── pixi.min.js                  PixiJS 6.5.10（MIT）
+│   │   ├── live2dcubismcore.min.js      Live2D Cubism Core 5.1（Live2D 专有许可）
+│   │   └── pixi-live2d-display.min.js   pixi-live2d-display 0.4.0 cubism4 构建（MIT）
 │   └── assets/
-│       ├── emote1~9.png     原皮肤（半身九表情）
-│       └── full/emote1~12.png  新皮肤（全身动作十二宫格）
+│       ├── emote1~9.png     半身表情皮肤（原）
+│       ├── full/emote1~12.png  全身动作皮肤（新）
+│       └── live2d/CSH/      Live2D 模型（CSH.model3.json / CSH.moc3 / 贴图 / 物理 / 动作 / 表情）
 ├── build/              icon.ico / tray.ico / tray.png
 ├── scripts/
 │   ├── prepare_assets.py      原皮肤：裁底部透明边
@@ -295,7 +332,8 @@ desktop-pet/
     ├── drag.js           用 xdotool 驱动真实指针验证拖动与吸附
     ├── features.js       功能测试（悬停/摸头/随机表演/番茄钟/快捷键）
     ├── newfeatures.js    v1.3 新功能测试（好感度/喂奶茶/猜拳/提醒/漫游/TTS/主题）
-    ├── skin.js           双皮肤切换测试
+    ├── skin.js           静态皮肤切换测试
+    ├── live2d.js         Live2D 皮肤测试（模型加载/表情切换/画布逐像素命中/离开与回切）
     ├── preview.js        原皮肤（9 表情）预览截图
     ├── preview-full.js   新皮肤（12 动作）预览截图
     ├── animate.js        原皮肤演示动画帧
@@ -312,6 +350,8 @@ xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/features.js
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/skin.js
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/newfeatures.js
+# Live2D 需要 WebGL：用 swiftshader 软件渲染，不能加 --disable-gpu
+xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/live2d.js
 PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/drag.js
 ```
 
@@ -327,6 +367,8 @@ PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin
 - **全局快捷键**如果和其它软件冲突，可在菜单「全局快捷键」里关掉；此时 `Ctrl+Shift+H/T/P` 不生效。
 - **系统通知**（番茄钟完成、护眼提醒）走 Windows 通知中心；被系统「专注助手 / 勿扰」屏蔽时不会弹，但桌宠本体仍会说话。
 - 新皮肤的十二宫格是从白底 JPG 抠的，边缘会有极轻微的 JPEG 压缩痕迹；身体内部的白衣服是完整的（只去除与画面边缘连通的白色）。
-- 打包体积约 260 MB（Electron 运行时本身）。
+- **Live2D 需要 WebGL**：极老的显卡 / 远程桌面 / 虚拟机没有 WebGL 时会自动退回全身动作静态皮肤；普通 Windows 10/11 机器都自带可用驱动。
+- Live2D 页面 CSP 中开启了 `'unsafe-eval'`（pixi.js v6 渲染管线需要），页面只加载本地脚本、不加载任何远程内容；Electron 打包后不会再显示安全警告。
+- 打包体积约 265 MB（Electron 运行时本身 + Live2D 运行库与模型约 7 MB）。
 - 只打了 **win32-x64**；ARM 版 Windows 未打包。
 - 「开机自启」写的是当前用户注册表 `HKCU\...\Run`，移动 exe 位置后需要在菜单里重新开关一次。

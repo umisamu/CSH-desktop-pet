@@ -1,13 +1,14 @@
 // CSH娘桌宠 · 渲染进程
-// 表情状态机 + 拖拽 + 逐像素命中（透明处鼠标穿透）+ 台词气泡 + 番茄钟胶囊 + 双皮肤
-// + 好感度 + 喂食 + 石头剪刀布 + 定时提醒 + 自由漫游 + 语音朗读(TTS) + 气泡主题
+// 表情状态机 + 拖拽 + 逐像素命中（透明处鼠标穿透）+ 台词气泡 + 番茄钟胶囊 + 三套皮肤
+// + 好感度 + 喂食 + 石头剪刀布 + 定时提醒 + 自由漫游 + 语音朗读(TTS) + 气泡主题 + Live2D
 (function () {
   'use strict';
 
-  // 两套皮肤：
+  // 三套皮肤：
+  //  live2d —— CSH娘 Live2D 模型（pixi.js + pixi-live2d-display，assets/live2d/CSH）
   //  full —— 新的全身动作十二宫格（assets/full/emote1..12.png）
   //  half —— 原来的半身九表情（assets/emote1..9.png）
-  // roles 里是「语义角色 → 素材编号」；后面重复的别名让通用交互（点击/悬停/番茄钟）在两套皮肤都能用。
+  // roles 里是「语义角色 → 素材编号」；后面重复的别名让通用交互（点击/悬停/番茄钟）在各套皮肤都能用。
   const SKINS = {
     full: {
       count: 12,
@@ -32,6 +33,20 @@
       lineKeys: {},
       anims: { 1: 'hop', 2: null, 3: 'hop', 4: null, 5: 'shake', 6: 'sway', 7: 'shake', 8: 'sway', 9: 'sway' },
     },
+    live2d: {
+      count: 0,
+      isLive2d: true,
+      roles: {
+        // 模型自带 4 个表情：开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭，其余角色回到中性表情
+        stand: 1, walk: 2, run: 3, happy: 4, greet: 5, sit: 6, sleep: 7,
+        excited: 8, sad: 9, thinking: 10, work: 11, panic: 12,
+        shy: 5, surprised: 12, drink: 11, angry: 9, peek: 2,
+      },
+      idle: ['stand', 'happy', 'thinking', 'sit', 'work', 'peek'],
+      show: ['happy', 'excited', 'shy', 'surprised', 'peek', 'drink', 'angry', 'sleep', 'stand'],
+      lineKeys: { drink: 'work' },
+      anims: { 1: null, 2: 'sway', 3: 'sway', 4: 'hop', 5: 'sway', 6: null, 7: null, 8: 'hop', 9: 'shake', 10: null, 11: null, 12: 'shake' },
+    },
   };
 
   const SLEEP_AFTER = 90 * 1000;          // 空闲多久睡着
@@ -41,6 +56,7 @@
   const wrap = document.getElementById('pet-wrap');
   const petFlip = document.getElementById('pet-flip');
   const img = document.getElementById('pet');
+  const l2dHost = document.getElementById('l2d-host');
   const bubble = document.getElementById('bubble');
   const bubbleText = document.getElementById('bubble-text');
   const timerEl = document.getElementById('timer');
@@ -194,9 +210,187 @@
     } catch (_) { /* 非 Electron 环境预览时忽略 */ }
   }
 
+  // ---------- Live2D 皮肤 ----------
+  // 模型自带表情（CSH.model3.json Expressions）：开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭
+  // 语义角色 → 表情名；null 表示回到中性表情（模型自带的呼吸 + 眨眼 + 待机动作仍会播放）
+  const L2D_ROLE_EXPR = {
+    happy: '开心', excited: '开心', greet: '开心', drink: '开心',
+    shy: '俏皮眨眼', peek: '俏皮眨眼',
+    surprised: '惊讶', panic: '惊讶', angry: '惊讶',
+    sleep: '慵懒微闭', sad: '慵懒微闭',
+    stand: null, walk: null, run: null, sit: null, work: null, thinking: null,
+  };
+  const L2D_MODEL_URL = 'pet://app/assets/live2d/CSH/CSH.model3.json';
+
+  const l2d = {
+    app: null,
+    model: null,
+    canvas: null,
+    sampler: null,     // 1x1 2D canvas，用于采样 WebGL 画布透明度
+    ready: false,
+    failed: false,
+    loading: null,
+    expIndex: {},      // 表情名 → 定义序号
+    curExp: null,      // 当前表情名（null = 中性）
+    fitKey: '',
+    lastHit: { x: -1, y: -1, t: 0, v: false },
+  };
+
+  function ensureLive2d() {
+    if (l2d.ready) return Promise.resolve();
+    if (l2d.failed) return Promise.resolve();
+    if (l2d.loading) return l2d.loading;
+    l2d.loading = (async () => {
+      const PIXI = window.PIXI;
+      if (!PIXI || !PIXI.live2d || !window.Live2DCubismCore) throw new Error('Live2D 运行时未加载');
+      const app = new PIXI.Application({
+        resizeTo: l2dHost,
+        backgroundAlpha: 0,
+        antialias: true,
+        autoDensity: true,
+        resolution: Math.min(2, window.devicePixelRatio || 1),
+        preserveDrawingBuffer: true,   // 供鼠标穿透做透明度采样
+        powerPreference: 'low-power',
+      });
+      l2dHost.appendChild(app.view);
+      l2d.canvas = app.view;
+      l2d.sampler = document.createElement('canvas');
+      l2d.sampler.width = 1;
+      l2d.sampler.height = 1;
+
+      const model = await PIXI.live2d.Live2DModel.from(L2D_MODEL_URL, { autoInteract: false, autoUpdate: true });
+      app.stage.addChild(model);
+      const exps = (model.internalModel.settings && model.internalModel.settings.expressions) || [];
+      exps.forEach((e, i) => { l2d.expIndex[e.Name] = i; });
+
+      l2d.app = app;
+      l2d.model = model;
+      l2d.ready = true;
+      fitLive2d();
+      app.renderer.on('resize', fitLive2d);
+      if (SK.isLive2d && st.role) l2dApplyExpression(st.role, true);
+      document.documentElement.dataset.live2d = 'ready';
+      window.__cshL2d = {
+        app: app,
+        model: model,
+        expressions: l2d.expIndex,
+        get curExp() { return l2d.curExp; },
+        get role() { return st.role; },
+      };
+    })().catch((err) => {
+      l2d.failed = true;
+      l2d.loading = null;
+      document.documentElement.dataset.live2d = 'error';
+      try { console.error('[live2d] 加载失败：', err); } catch (_) { /* ignore */ }
+      // 加载失败（如显卡驱动不支持 WebGL）：本次会话退回全身静态皮肤，避免变成“隐形桌宠”
+      if (SK.isLive2d) applySkin('full');
+    });
+    return l2d.loading;
+  }
+
+  /** 把模型等比缩放并底边贴齐画布底部、水平居中 */
+  function fitLive2d() {
+    const app = l2d.app;
+    const model = l2d.model;
+    if (!app || !model) return;
+    const W = app.renderer.screen.width;
+    const H = app.renderer.screen.height;
+    if (!W || !H) return;
+    const key = W + 'x' + H;
+    if (key === l2d.fitKey) return;
+    model.scale.set(1);
+    model.position.set(0, 0);
+    const b = model.getBounds();
+    if (!b.width || !b.height) return;
+    const s = Math.min(W / b.width, H / b.height) * 0.98;
+    model.scale.set(s);
+    model.position.set(W / 2 - (b.x + b.width / 2) * s, H - (b.y + b.height) * s);
+    l2d.fitKey = key;
+  }
+
+  function l2dStart() {
+    if (l2d.app) l2d.app.ticker.start();
+  }
+  function l2dStop() {
+    if (l2d.app) l2d.app.ticker.stop();
+  }
+
+  function l2dApplyExpression(role, force) {
+    if (!l2d.ready || !l2d.model) return;
+    const em = l2d.model.internalModel.motionManager.expressionManager;
+    if (!em) return;
+    const name = Object.prototype.hasOwnProperty.call(L2D_ROLE_EXPR, role) ? L2D_ROLE_EXPR[role] : null;
+    try {
+      if (!name) {
+        if (l2d.curExp !== null) {
+          em.resetExpression();
+          // resetExpression 只启动中性表情动作，不会更新 currentExpression；
+          // 手动同步一下，否则之后再次切到同一个表情时会被 setExpression 的去重逻辑跳过
+          em.currentExpression = em.defaultExpression;
+          l2d.curExp = null;
+        }
+        return;
+      }
+      const idx = l2d.expIndex[name];
+      if (idx === undefined) return;
+      if (!force && l2d.curExp === name) return;
+      l2d.curExp = name;
+      const p = l2d.model.expression(idx);
+      if (p && p.catch) p.catch(() => {});
+    } catch (_) { /* 表情切换失败不影响桌宠其余功能 */ }
+  }
+
+  /** Live2D 画布的逐像素命中：采样鼠标附近 5 个点的透明度 */
+  function l2dHitTest(cx, cy) {
+    const r = l2dHost.getBoundingClientRect();
+    if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
+    const canvas = l2d.canvas;
+    if (!l2d.ready || !canvas || !canvas.width || !canvas.height) return false;
+    const now = performance.now();
+    const last = l2d.lastHit;
+    if (last.x === cx && last.y === cy && now - last.t < 40) return last.v;
+    const sx = Math.floor((cx - r.left) / r.width * canvas.width);
+    const sy = Math.floor((cy - r.top) / r.height * canvas.height);
+    const k = canvas.width / r.width;
+    const off = Math.round(6 * k);
+    let hit = false;
+    try {
+      const g = l2d.sampler.getContext('2d', { willReadFrequently: true });
+      const pts = [[0, 0], [0, -off], [0, off], [-off, 0], [off, 0]];
+      for (let i = 0; i < pts.length; i++) {
+        const px = sx + pts[i][0];
+        const py = sy + pts[i][1];
+        if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) continue;
+        g.clearRect(0, 0, 1, 1);
+        g.drawImage(canvas, px, py, 1, 1, 0, 0, 1, 1);
+        if (g.getImageData(0, 0, 1, 1).data[3] > 20) { hit = true; break; }
+      }
+    } catch (_) {
+      hit = true; // 采样失败时退化为整块可点
+    }
+    l2d.lastHit = { x: cx, y: cy, t: now, v: hit };
+    return hit;
+  }
+
+  window.addEventListener('resize', () => {
+    l2d.fitKey = '';
+    setTimeout(fitLive2d, 60);
+  });
+
   // ---------- 表情 ----------
   function setEmote(role, anim) {
     if (SK.roles[role] === undefined) role = SK.idle[0];
+    if (SK.isLive2d) {
+      if (st.role !== role) {
+        st.role = role;
+        st.num = 0;
+        l2dApplyExpression(role);
+      }
+      wrap.classList.toggle('sleeping', role === 'sleep');
+      wrap.classList.remove('hop', 'shake', 'sway');
+      if (anim) wrap.classList.add(anim);
+      return;
+    }
     const num = SK.roles[role];
     if (st.role !== role) {
       st.role = role;
@@ -334,7 +528,14 @@
     if (!SKINS[id] || id === skinId) return;
     skinId = id;
     SK = SKINS[id];
-    preloadAlpha(id);
+    stage.classList.toggle('live2d', !!SK.isLive2d);
+    if (SK.isLive2d) {
+      ensureLive2d();
+      l2dStart();
+    } else {
+      l2dStop();
+      preloadAlpha(id);
+    }
     st.showToken += 1;
     cancelClick();
     clearTimeout(st.idleTimer);
@@ -390,6 +591,7 @@
     if (timerEl.classList.contains('show')) {
       if (inRect(timerEl.getBoundingClientRect(), cx, cy, 2)) return true;
     }
+    if (SK.isLive2d) return l2dHitTest(cx, cy);
     const r = img.getBoundingClientRect();
     if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
     const c = alphaCache[skinId][st.num];
@@ -461,7 +663,7 @@
     if (e.button !== 0) return;
     if (!hitTest(e.clientX, e.clientY)) return;
     if (st.asleep) { cancelClick(); wake(); return; }
-    const r = img.getBoundingClientRect();
+    const r = (SK.isLive2d ? l2dHost : img).getBoundingClientRect();
     // 点在立绘上部 42% 算“摸头”，其余算“戳一戳”
     const head = (e.clientY - r.top) < r.height * 0.42;
     st.down = { x: e.clientX, y: e.clientY, head };
@@ -802,14 +1004,15 @@
   // ---------- 启动 ----------
   async function init() {
     let cfg = {
-      talk: true, fade: false, chime: true, eyeRest: false, pomodoro: null, skin: 'full',
+      talk: true, fade: false, chime: true, eyeRest: false, pomodoro: null, skin: 'live2d',
       tts: false, ttsRate: 1, theme: 'default', roam: true, affinity: null, reminders: [],
     };
     try { cfg = await api.init(); } catch (_) { /* 非 Electron 环境预览时忽略 */ }
 
-    skinId = SKINS[cfg.skin] ? cfg.skin : 'full';
+    skinId = SKINS[cfg.skin] ? cfg.skin : 'live2d';
     SK = SKINS[skinId];
-    preloadAlpha(skinId);
+    stage.classList.toggle('live2d', !!SK.isLive2d);
+    if (SK.isLive2d) ensureLive2d(); else preloadAlpha(skinId);
 
     st.talk = cfg.talk !== false;
     st.chime = cfg.chime !== false;

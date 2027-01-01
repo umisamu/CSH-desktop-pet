@@ -1,0 +1,55 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "CSH.moc3",
+    "Textures": [
+      "CSH.2048/texture_00.png"
+    ],
+    "Physics": "CSH.physics3.json",
+    "DisplayInfo": "CSH.cdi3.json",
+    "Expressions": [
+      {
+        "Name": "开心",
+        "File": "expressions/happy.exp3.json"
+      },
+      {
+        "Name": "惊讶",
+        "File": "expressions/surprised.exp3.json"
+      },
+      {
+        "Name": "俏皮眨眼",
+        "File": "expressions/wink.exp3.json"
+      },
+      {
+        "Name": "慵懒微闭",
+        "File": "expressions/sleepy.exp3.json"
+      }
+    ],
+    "Motions": {
+      "Idle": [
+        {
+          "File": "motions/idle.motion3.json",
+          "FadeInTime": 0.5,
+          "FadeOutTime": 0.5
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthOpenY"
+      ]
+    }
+  ]
+}

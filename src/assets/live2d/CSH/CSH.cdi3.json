@@ -1,0 +1,166 @@
+{
+  "Version": 3,
+  "Parameters": [
+    {
+      "Id": "ParamAngleX",
+      "GroupId": "",
+      "Name": "头部左右 X"
+    },
+    {
+      "Id": "ParamAngleY",
+      "GroupId": "",
+      "Name": "头部上下 Y"
+    },
+    {
+      "Id": "ParamAngleZ",
+      "GroupId": "",
+      "Name": "头部歪斜 Z"
+    },
+    {
+      "Id": "ParamEyeLOpen",
+      "GroupId": "",
+      "Name": "左眼开合"
+    },
+    {
+      "Id": "ParamEyeLSmile",
+      "GroupId": "",
+      "Name": "左眼笑弧"
+    },
+    {
+      "Id": "ParamEyeROpen",
+      "GroupId": "",
+      "Name": "右眼开合"
+    },
+    {
+      "Id": "ParamEyeRSmile",
+      "GroupId": "",
+      "Name": "右眼笑弧"
+    },
+    {
+      "Id": "ParamEyeBallX",
+      "GroupId": "",
+      "Name": "眼球左右"
+    },
+    {
+      "Id": "ParamEyeBallY",
+      "GroupId": "",
+      "Name": "眼球上下"
+    },
+    {
+      "Id": "ParamBrowLY",
+      "GroupId": "",
+      "Name": "左眉高低"
+    },
+    {
+      "Id": "ParamBrowRY",
+      "GroupId": "",
+      "Name": "右眉高低"
+    },
+    {
+      "Id": "ParamMouthForm",
+      "GroupId": "",
+      "Name": "嘴角微笑"
+    },
+    {
+      "Id": "ParamMouthOpenY",
+      "GroupId": "",
+      "Name": "口型张合"
+    },
+    {
+      "Id": "ParamCheek",
+      "GroupId": "",
+      "Name": "脸颊红晕"
+    },
+    {
+      "Id": "ParamBodyAngleX",
+      "GroupId": "",
+      "Name": "身体左右 X"
+    },
+    {
+      "Id": "ParamBodyAngleY",
+      "GroupId": "",
+      "Name": "身体前后 Y"
+    },
+    {
+      "Id": "ParamBodyAngleZ",
+      "GroupId": "",
+      "Name": "身体歪斜 Z"
+    },
+    {
+      "Id": "ParamBreath",
+      "GroupId": "",
+      "Name": "呼吸起伏"
+    },
+    {
+      "Id": "ParamHairFront",
+      "GroupId": "",
+      "Name": "前发物理摆动"
+    },
+    {
+      "Id": "ParamHairFrontTip",
+      "GroupId": "",
+      "Name": "前发发梢摆动"
+    },
+    {
+      "Id": "ParamHairSide",
+      "GroupId": "",
+      "Name": "侧发物理摆动"
+    },
+    {
+      "Id": "ParamHairSideTip",
+      "GroupId": "",
+      "Name": "侧发发梢摆动"
+    },
+    {
+      "Id": "ParamHairBack",
+      "GroupId": "",
+      "Name": "后发物理摆动"
+    },
+    {
+      "Id": "ParamHairBackTip",
+      "GroupId": "",
+      "Name": "后发发梢摆动"
+    },
+    {
+      "Id": "ParamEyeHighlightX",
+      "GroupId": "",
+      "Name": "眼高光微颤 X"
+    },
+    {
+      "Id": "ParamEyeHighlightY",
+      "GroupId": "",
+      "Name": "眼高光微颤 Y"
+    }
+  ],
+  "ParameterGroups": [],
+  "Parts": [
+    {
+      "Id": "PartModel",
+      "Name": "模型根部"
+    },
+    {
+      "Id": "PartBody",
+      "Name": "身体与脖颈"
+    },
+    {
+      "Id": "PartHead",
+      "Name": "头部"
+    },
+    {
+      "Id": "PartEyes",
+      "Name": "眼睛"
+    },
+    {
+      "Id": "PartBrows",
+      "Name": "眉毛"
+    },
+    {
+      "Id": "PartMouth",
+      "Name": "嘴巴"
+    },
+    {
+      "Id": "PartHair",
+      "Name": "头发"
+    }
+  ]
+}
