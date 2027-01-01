@@ -316,6 +316,22 @@
     if (l2d.app) l2d.app.ticker.stop();
   }
 
+  /** Live2D 视线/头部跟随鼠标：用库自带的 focusController（内部带平滑），仅 Live2D 皮肤生效。
+   *  x/y 为 PIXI stage 坐标；画布铺满整个窗口时直接传 clientX/clientY 即可。 */
+  function l2dLookAt(x, y) {
+    if (!l2d.ready || !l2d.model || !SK.isLive2d) return;
+    try { l2d.model.focus(x, y); } catch (_) { /* ignore */ }
+  }
+
+  /** 鼠标移出窗口 / 窗口失焦时，视线回中 */
+  function l2dLookCenter() {
+    if (!l2d.ready || !l2d.model) return;
+    try {
+      const fc = l2d.model.internalModel && l2d.model.internalModel.focusController;
+      if (fc) fc.focus(0, 0);
+    } catch (_) { /* ignore */ }
+  }
+
   /** 采样 Live2D 画布，判断是否真的画出了内容（全透明 = 渲染失败） */
   function l2dRenderBlank() {
     if (!l2d.canvas) return false;
@@ -683,6 +699,7 @@
   }
 
   window.addEventListener('mousemove', (e) => {
+    l2dLookAt(e.clientX, e.clientY);   // Live2D 皮肤：视线/头部跟随鼠标
     const hit = hitTest(e.clientX, e.clientY);
     if (!st.dragging) setIgnore(!hit);
     onHoverChange(hit && !isUiTarget(e));
@@ -763,7 +780,9 @@
   window.addEventListener('blur', () => {
     // 鼠标移出窗口外松开时 mouseup 收不到：只清按下态，拖动由 mousemove(buttons===0) 兜底收尾
     if (!st.dragging) st.down = null;
+    l2dLookCenter();
   });
+  window.addEventListener('mouseleave', l2dLookCenter);
 
   function onClick(head) {
     armSleep();

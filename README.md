@@ -217,6 +217,7 @@
 - 使用 CSH 的 Cubism 4 模型（`src/assets/live2d/csh`），pixi.js + pixi-live2d-display 本地渲染（`src/vendor/`，不联网、不走 CDN）。
 - 自带呼吸、眨眼、待机动作与 4 个表情（开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭），与点击、摸头、悬停、拖动、喂奶茶、番茄钟、提醒、好感度升级、随机表演等全部交互打通（映射见第五节）。
 - 画布透明：拖动、晃动、漫游翻转、悬浮渐隐等既有效果照常；透明区域依旧鼠标穿透（对 WebGL 画布逐像素采样 alpha）。
+- 鼠标在窗口内移动时，Live2D 模型的**视线与头部会跟随鼠标**（由 pixi-live2d-display 的 focusController 平滑驱动 `ParamEyeBallX/Y`、`ParamAngleX/Y/Z`）；鼠标移出窗口或窗口失焦后自动回中。新增 `test/eye.js` 覆盖。
 - 新增 `test/live2d.js` 自动化测试；加载失败（无 WebGL）时自动回退到全身动作静态皮肤。
 
 ---
@@ -334,7 +335,7 @@ desktop-pet/
 ├── src/
 │   ├── index.html
 │   ├── style.css       呼吸/跳动/摇晃等动画、底部渐隐遮罩、气泡/番茄钟胶囊/HUD/面板样式、四套主题变量
-│   ├── renderer.js     三皮肤表情状态机（含 Live2D 加载/表情映射/画布透明度命中）、点击/双击/摸头/悬停/拖动、
+│   ├── renderer.js     三皮肤表情状态机（含 Live2D 加载/表情映射/画布透明度命中/视线跟随）、点击/双击/摸头/悬停/拖动、
 │   │                   逐像素鼠标命中、定时行为、随机表演、好感度 HUD、石头剪刀布/提醒面板、漫游朝向、TTS 语音开关
 │   ├── lines.js        台词表
 │   ├── vendor/
@@ -362,6 +363,7 @@ desktop-pet/
     ├── newfeatures.js    v1.3 新功能测试（好感度/喂奶茶/猜拳/提醒/漫游/TTS/主题）
     ├── skin.js           静态皮肤切换测试
     ├── live2d.js         Live2D 皮肤测试（模型加载/表情切换/画布逐像素命中/离开与回切）
+    ├── eye.js            Live2D 视线跟随测试（鼠标移动→ focusController 变化 + 截图差异；移出窗口回中）
     ├── preview.js        原皮肤（9 表情）预览截图
     ├── preview-full.js   新皮肤（12 动作）预览截图
     ├── animate.js        原皮肤演示动画帧
@@ -380,6 +382,7 @@ xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/newfeatures.js
 # Live2D 需要 WebGL：用 swiftshader 软件渲染，不能加 --disable-gpu
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/live2d.js
+xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/eye.js
 PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/drag.js
 ```
 
