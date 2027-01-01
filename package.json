@@ -1,7 +1,7 @@
 {
   "name": "lan-desktop-pet",
   "productName": "CSH娘桌宠",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "一只半身的蓝发 Q 版桌面宠物（Electron）",
   "main": "main.js",
   "private": true,
@@ -11,7 +11,7 @@
     "assets": "python scripts/prepare_assets.py",
     "icons": "python scripts/make_icons.py",
     "pack:win": "node scripts/build-win.js",
-    "pack:win:builder": "electron-builder --win zip --x64"
+    "pack:win:builder": "electron-builder --win nsis zip --x64"
   },
   "devDependencies": {
     "electron": "31.7.7",
@@ -40,6 +40,12 @@
       "icon": "build/icon.ico",
       "target": [
         {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
           "target": "zip",
           "arch": [
             "x64"
@@ -47,6 +53,19 @@
         }
       ]
     },
-    "artifactName": "CSH-desktop-pet-win32-x64-${version}.${ext}"
+    "artifactName": "CSH-desktop-pet-win32-x64-${version}.${ext}",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CSH娘桌宠",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "uninstallDisplayName": "CSH娘桌宠",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "CSH-desktop-pet-setup-${version}.${ext}"
+    }
   }
 }

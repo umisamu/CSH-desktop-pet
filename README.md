@@ -54,11 +54,19 @@
 
 ## 一、直接使用（Windows x64）
 
-1. 解压 `dist/CSH娘桌宠-win32-x64.zip` 到任意文件夹（如 `D:\CSH娘桌宠\`）。
-2. 双击 **`CSH娘桌宠.exe`**。
-3. 第一次运行 Windows SmartScreen 可能提示「已保护你的电脑」（exe 没做代码签名）：
+### 方式 A：安装器（推荐）
+
+1. 运行 **`CSH-desktop-pet-setup-<版本>.exe`**（NSIS 安装器，可选安装目录、自动创建桌面与开始菜单快捷方式）。
+2. 第一次运行 Windows SmartScreen 可能提示「已保护你的电脑」（安装器未做代码签名）：
    点「更多信息」→「仍要运行」即可。
-4. 想卸载：先在托盘菜单点「退出桌宠」，再删掉整个文件夹。
+3. 卸载：Windows 设置 →「应用」→「CSH娘桌宠」→ 卸载，或开始菜单里的卸载快捷方式。卸载默认保留配置（`%APPDATA%\CSH娘桌宠`），需要彻底清理可手动删除该目录。
+4. 安装时若提示需要管理员权限：本安装器默认按当前用户安装（per-user，无需管理员）。
+
+### 方式 B：免安装 zip
+
+1. 解压 `CSH-desktop-pet-win32-x64-<版本>.zip` 到任意文件夹（如 `D:\CSH娘桌宠\`）。
+2. 双击 **`CSH娘桌宠.exe`**（同样可能遇到 SmartScreen，点「更多信息」→「仍要运行」）。
+3. 想卸载：先在托盘菜单点「退出桌宠」，再删掉整个文件夹。
 
 > 不要单独把 exe 拎出来，它旁边的 `resources/`、`locales/`、`*.dll` 都是运行必需。
 
@@ -294,10 +302,12 @@ npm install          # 装 electron（若国内慢：ELECTRON_MIRROR=https://cdn
 npm start            # 直接跑
 npm run dev          # 跑 + 打开开发者工具
 npm run pack:win         # 打 Windows 免安装包 → dist/CSH娘桌宠-win32-x64/ 及同名 zip
-npm run pack:win:builder # 用 electron-builder 打包（asar + 正式 exe 资源/图标改写）→ dist-builder/CSH-desktop-pet-win32-x64-<版本>.zip
+npm run pack:win:builder # 用 electron-builder 打包（asar + 正式 exe 资源/图标改写）
+                         # → dist-builder/CSH-desktop-pet-setup-<版本>.exe（NSIS 安装器）
+                         #   和 dist-builder/CSH-desktop-pet-win32-x64-<版本>.zip（免安装）
 ```
 
-`pack:win:builder` 使用标准 **electron-builder 26**（`package.json` 的 `build` 字段配置，win zip x64 目标，`asar: true`）；Linux 上打 Windows 包需要安装 `wine64` 来改写 exe 资源（图标 / 版本信息），新版安装包以它为准。
+`pack:win:builder` 使用标准 **electron-builder 26**（`package.json` 的 `build` 字段配置，win `nsis` + `zip` x64 目标，`asar: true`，NSIS 为非一键安装、可选安装目录、创建桌面/开始菜单快捷方式、默认 per-user）；Linux 上打 Windows 包需要安装 `wine`（含 `wine32`，用于生成 NSIS 卸载器），新版安装包以它为准。
 `pack:win` 是早先的自写打包脚本，不依赖 electron-builder / wine：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息。
 
 ### 项目结构
