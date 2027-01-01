@@ -347,9 +347,10 @@ npm run pack:win:inno     # 用 Inno Setup 把免安装目录打成安装器 →
 安装包使用 **Inno Setup**（脚本 `build/installer.iss`）：
 - 先由 `scripts/build-win.js`（`pack:win:portable`）生成免安装目录：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息；
 - 再由 `scripts/build-inno.js` 调 **ISCC.exe** 编译 `build/installer.iss`，版本号从 `package.json` 的 `version` 自动传入（`/DMyAppVersion=...`），产出 `dist-inno/CSH-desktop-pet-setup-<版本>.exe`。
-- 前置条件：**Windows + Inno Setup 6.5+**（安装后 `ISCC.exe` 默认在 `C:\Program Files (x86)\Inno Setup 6\`，脚本会自动查找；也可用环境变量 `INNO_SETUP_ISCC` 指定完整路径）。
+- 前置条件：**Windows + Inno Setup 6.5+**（安装后 `ISCC.exe` 默认在 `C:\Program Files (x86)\Inno Setup 6\`，脚本会自动查找默认路径与注册表；也可用环境变量 `INNO_SETUP_ISCC` 指定完整路径）。
+- **Linux / macOS 打包**：脚本会探测 wine 前缀里的 `ISCC.exe`（如 `~/.wine/drive_c/InnoSetup/ISCC.exe`），自动用 `wine` 调用它并把路径转成 `Z:\...`，所以装了 wine + Inno Setup 后直接 `npm run pack:win` 即可出 exe，无需手工拼命令。
 - 安装器特性：简体中文 / 英文向导（简体中文语言文件 `build/ChineseSimplified.isl`）、可选安装目录（默认 per-user：`%LOCALAPPDATA%\Programs\CSH娘桌宠`）、桌面 / 开始菜单快捷方式、自带卸载程序；卸载不删除用户数据（`%APPDATA%\CSH娘桌宠`）。
-- `package.json` 的 `build` 字段保留 electron-builder 配置，但 win 目标已改为 `dir`（只出免安装目录 `dist-builder/win-unpacked/`，不再生成 NSIS 安装器）。
+- **exe 统一由 Inno Setup 生成**：`package.json` 已不再使用 electron-builder / NSIS 配置（依赖里也已移除 electron-builder），`dist-inno/CSH-desktop-pet-setup-<版本>.exe` 是唯一的安装器产物。
 
 ### 项目结构
 
