@@ -10,8 +10,9 @@
     "dev": "electron . --dev",
     "assets": "python scripts/prepare_assets.py",
     "icons": "python scripts/make_icons.py",
-    "pack:win": "node scripts/build-win.js",
-    "pack:win:builder": "electron-builder --win nsis zip --x64"
+    "pack:win": "node scripts/build-win.js && node scripts/build-inno.js",
+    "pack:win:portable": "node scripts/build-win.js",
+    "pack:win:inno": "node scripts/build-inno.js"
   },
   "devDependencies": {
     "electron": "31.7.7",
@@ -40,32 +41,12 @@
       "icon": "build/icon.ico",
       "target": [
         {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
+          "target": "dir",
           "arch": [
             "x64"
           ]
         }
       ]
-    },
-    "artifactName": "CSH-desktop-pet-win32-x64-${version}.${ext}",
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "CSH娘桌宠",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "uninstallDisplayName": "CSH娘桌宠",
-      "deleteAppDataOnUninstall": false,
-      "artifactName": "CSH-desktop-pet-setup-${version}.${ext}"
     }
   }
 }

@@ -56,7 +56,7 @@
 
 ### 方式 A：安装器（推荐）
 
-1. 运行 **`CSH-desktop-pet-setup-<版本>.exe`**（NSIS 安装器，可选安装目录、自动创建桌面与开始菜单快捷方式）。
+1. 运行 **`CSH-desktop-pet-setup-<版本>.exe`**（Inno Setup 安装器，可选安装目录、自动创建桌面与开始菜单快捷方式）。
 2. 第一次运行 Windows SmartScreen 可能提示「已保护你的电脑」（安装器未做代码签名）：
    点「更多信息」→「仍要运行」即可。
 3. 卸载：Windows 设置 →「应用」→「CSH娘桌宠」→ 卸载，或开始菜单里的卸载快捷方式。卸载默认保留配置（`%APPDATA%\CSH娘桌宠`），需要彻底清理可手动删除该目录。
@@ -311,14 +311,19 @@
 npm install          # 装 electron（若国内慢：ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/）
 npm start            # 直接跑
 npm run dev          # 跑 + 打开开发者工具
-npm run pack:win         # 打 Windows 免安装包 → dist/CSH娘桌宠-win32-x64/ 及同名 zip
-npm run pack:win:builder # 用 electron-builder 打包（asar + 正式 exe 资源/图标改写）
-                         # → dist-builder/CSH-desktop-pet-setup-<版本>.exe（NSIS 安装器）
-                         #   和 dist-builder/CSH-desktop-pet-win32-x64-<版本>.zip（免安装）
+npm run pack:win          # 打免安装包 + Inno Setup 安装包
+                          # → dist/CSH娘桌宠-win32-x64/ 及同名 zip
+                          # → dist-inno/CSH-desktop-pet-setup-<版本>.exe
+npm run pack:win:portable # 只打 Windows 免安装包 → dist/CSH娘桌宠-win32-x64/ 及同名 zip
+npm run pack:win:inno     # 用 Inno Setup 把免安装目录打成安装器 → dist-inno/CSH-desktop-pet-setup-<版本>.exe
 ```
 
-`pack:win:builder` 使用标准 **electron-builder 26**（`package.json` 的 `build` 字段配置，win `nsis` + `zip` x64 目标，`asar: true`，NSIS 为非一键安装、可选安装目录、创建桌面/开始菜单快捷方式、默认 per-user）；Linux 上打 Windows 包需要安装 `wine`（含 `wine32`，用于生成 NSIS 卸载器），新版安装包以它为准。
-`pack:win` 是早先的自写打包脚本，不依赖 electron-builder / wine：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息。
+安装包使用 **Inno Setup**（脚本 `build/installer.iss`）：
+- 先由 `scripts/build-win.js`（`pack:win:portable`）生成免安装目录：下载官方 Electron 31.7.7 win32-x64 运行时（缓存在 `.cache/`，可用 `ELECTRON_MIRROR` 换源），把 `main.js / preload.js / src / build` 放进 `resources/app/`，再用纯 JS 的 `resedit` 改写 exe 的图标与版本信息；
+- 再由 `scripts/build-inno.js` 调 **ISCC.exe** 编译 `build/installer.iss`，版本号从 `package.json` 的 `version` 自动传入（`/DMyAppVersion=...`），产出 `dist-inno/CSH-desktop-pet-setup-<版本>.exe`。
+- 前置条件：**Windows + Inno Setup 6.5+**（安装后 `ISCC.exe` 默认在 `C:\Program Files (x86)\Inno Setup 6\`，脚本会自动查找；也可用环境变量 `INNO_SETUP_ISCC` 指定完整路径）。
+- 安装器特性：简体中文 / 英文向导（简体中文语言文件 `build/ChineseSimplified.isl`）、可选安装目录（默认 per-user：`%LOCALAPPDATA%\Programs\CSH娘桌宠`）、桌面 / 开始菜单快捷方式、自带卸载程序；卸载不删除用户数据（`%APPDATA%\CSH娘桌宠`）。
+- `package.json` 的 `build` 字段保留 electron-builder 配置，但 win 目标已改为 `dir`（只出免安装目录 `dist-builder/win-unpacked/`，不再生成 NSIS 安装器）。
 
 ### 项目结构
 
@@ -340,12 +345,13 @@ desktop-pet/
 │       ├── emote1~9.png     半身表情皮肤（原）
 │       ├── full/emote1~12.png  全身动作皮肤（新）
 │       └── live2d/CSH/      Live2D 模型（CSH.model3.json / CSH.moc3 / 贴图 / 物理 / 动作 / 表情）
-├── build/              icon.ico / tray.ico / tray.png
+├── build/              icon.ico / tray.ico / tray.png / installer.iss（Inno 安装包脚本）/ ChineseSimplified.isl（简体中文语言文件）
 ├── scripts/
 │   ├── prepare_assets.py      原皮肤：裁底部透明边
 │   ├── prepare_full_skin.py   新皮肤：十二宫格 → 12 张透明 PNG
 │   ├── make_icons.py          生成 ico / 托盘图标
-│   ├── build-win.js           组 Windows 免安装包
+│   ├── build-win.js           组 Windows 免安装包（也被 pack:win 调用）
+│   ├── build-inno.js          用 Inno Setup（ISCC.exe）把免安装目录打成 setup.exe
 │   ├── zip-dir.js             自带 zip 打包（UTF-8 文件名）
 │   ├── make_preview.py        合成桌面/宫格预览图
 │   └── make_gif.py            合成演示 GIF
