@@ -5,7 +5,7 @@ const IN_CHANNELS = [
   'pet:state', 'pet:talk', 'pet:emote', 'pet:show', 'pet:pomodoro', 'pet:pomodoro-done',
   'pet:affinity', 'pet:affinity-levelup', 'pet:feed', 'pet:roam-start', 'pet:roam-end',
   'pet:reminder', 'pet:reminders', 'pet:reminder-panel', 'pet:rps-panel',
-  'pet:stats', 'pet:stats-say',
+  'pet:stats', 'pet:stats-say', 'pet:ai-panel', 'pet:cursor',
 ];
 
 contextBridge.exposeInMainWorld('pet', {
@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('pet', {
 
   // 统计
   stats: () => ipcRenderer.invoke('pet:stats'),
+
+  // AI 对话（用户自己的 API Key）
+  aiConfig: () => ipcRenderer.invoke('pet:ai-config'),
+  aiSetConfig: (cfg) => ipcRenderer.invoke('pet:ai-set-config', cfg),
+  aiChat: (messages) => ipcRenderer.invoke('pet:ai-chat', messages),
 
   on: (channel, cb) => {
     if (!IN_CHANNELS.includes(channel)) return () => {};

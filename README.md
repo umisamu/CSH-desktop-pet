@@ -90,7 +90,9 @@
 | **托盘图标** 双击 | 把桌宠叫回屏幕右下角并贴底 |
 | **Alt+F4** | 只是收起到托盘（不会退出），托盘菜单里才有「退出桌宠」 |
 
-**右键菜单**（角色上或托盘）：说句话 / 换个表情 ▸ / 随机表演 / 喂奶茶 🧋 / 玩石头剪刀布 / 皮肤 ▸ / 大小 ▸ / 气泡主题 ▸ / 番茄钟 ▸ / 定时提醒 ▸ / 自由漫游 / 语音朗读 / 语音语速 ▸ / 回到屏幕底部 / 始终置顶 / 开机自启 / 说话气泡 / 全局快捷键 / 检查更新 / 注意事项 / 关于 / 退出桌宠
+**右键菜单**（角色上或托盘）：说句话 / AI 对话… / 换个表情 ▸ / 随机表演 / 喂奶茶 🧋 / 玩石头剪刀布 / 皮肤 ▸ / 大小 ▸ / 气泡主题 ▸ / 番茄钟 ▸ / 定时提醒 ▸ / 视线跟随鼠标 / 自由漫游 / 语音朗读 / 语音语速 ▸ / 回到屏幕底部 / 始终置顶 / 开机自启 / 说话气泡 / 全局快捷键 / 检查更新 / 注意事项 / 关于 / 退出桌宠
+
+- **Live2D 视线跟随鼠标**（默认开）：桌宠的眼睛和头部会跟着鼠标指针转动（用 `screen.getCursorScreenPoint()` 全局轮询，鼠标在窗口外也生效）；可在右键菜单「视线跟随鼠标」开关，睡着时不跟随。
 
 **窗口左上角**还有一条常驻小 HUD：`🔇/🔊` 语音朗读开关按钮 + `Lv.N ▮▮▯` 好感度条（平时半透明，鼠标移上去变清晰，可点击）。
 
@@ -217,7 +219,7 @@
 - 使用 CSH 的 Cubism 4 模型（`src/assets/live2d/csh`），pixi.js + pixi-live2d-display 本地渲染（`src/vendor/`，不联网、不走 CDN）。
 - 自带呼吸、眨眼、待机动作与 4 个表情（开心 / 惊讶 / 俏皮眨眼 / 慵懒微闭），与点击、摸头、悬停、拖动、喂奶茶、番茄钟、提醒、好感度升级、随机表演等全部交互打通（映射见第五节）。
 - 画布透明：拖动、晃动、漫游翻转、悬浮渐隐等既有效果照常；透明区域依旧鼠标穿透（对 WebGL 画布逐像素采样 alpha）。
-- 鼠标在窗口内移动时，Live2D 模型的**视线与头部会跟随鼠标**（由 pixi-live2d-display 的 focusController 平滑驱动 `ParamEyeBallX/Y`、`ParamAngleX/Y/Z`）；鼠标移出窗口或窗口失焦后自动回中。新增 `test/eye.js` 覆盖。
+- 鼠标移动时，Live2D 模型的**视线与头部会跟随鼠标**（由 pixi-live2d-display 的 focusController 平滑驱动 `ParamEyeBallX/Y`、`ParamAngleX/Y/Z`）：窗口内走 mousemove，主进程同时每 50ms 全局轮询光标位置，所以鼠标在窗口外、桌面任意位置也会跟随；窗口失焦后回中。右键菜单「视线跟随鼠标」（默认开）可关闭。新增 `test/eye.js`、`test/v16.js` 覆盖。
 - 新增 `test/live2d.js` 自动化测试；加载失败（无 WebGL）时自动回退到全身动作静态皮肤。
 
 ---
@@ -229,6 +231,29 @@
 - 已是最新版本 / 网络连接失败也都有对应弹窗；失败弹窗里可以直接点「打开 Release 页」手动查看。
 - **只在点击菜单（或调用 `window.pet.checkUpdate()`）时才访问 GitHub**，桌宠日常运行不会后台轮询联网。
 - 自动化测试：`test/update.js`（版本比较 + 菜单项 + 本地模拟接口测试新版/同版/旧版/HTTP 异常/断网）。
+
+---
+
+## 四·补四、v1.6 新增：Live2D 视线跟随鼠标 + 自带 API Key 的 AI 对话
+
+### Live2D 视线跟随鼠标
+
+- 主进程每 50ms 用 `screen.getCursorScreenPoint()` 读取光标屏幕坐标，换算成窗口内坐标发给渲染进程，由 Live2D 的 `model.focus(x, y)` 驱动眼睛和头部朝向鼠标；**鼠标在桌宠窗口外、在桌面任意位置都有效**。
+- 切换皮肤、睡觉时不跟随；右键菜单「视线跟随鼠标」（默认开）可随时关闭，关闭后视线立刻回到正前方。
+- 只在屏幕上有 Live2D 皮肤且窗口可见时轮询，不联网、开销极小。
+
+### AI 对话（用户自己的 API Key）
+
+- 右键菜单 → **AI 对话…**：在气泡下方打开聊天面板，可直接和桌宠对话；回复会显示在面板里，开启语音朗读时也会念出来。
+- 点面板里的 **⚙ 接口设置**，填写：
+  - **接口地址**：任意 OpenAI 兼容的 `/chat/completions` 接口，例如 `https://api.openai.com/v1`（也支持第三方兼容服务/本地模型网关，但只接受 `http://` 或 `https://`）；
+  - **模型名**：如 `gpt-4o-mini`；
+  - **API Key**：你自己的 Key（`sk-…`），留空保存表示沿用已保存的 Key，「清除 Key」可删掉。
+- **Key 只保存在本机**（`%APPDATA%\CSH娘桌宠\pet-config.json`）：系统支持时用 Electron `safeStorage`（Windows DPAPI）加密保存，且永远不会回传给页面；界面只显示打码后的 `sk-••••7890`。
+- **只有你点「发送」时才会联网**请求你填写的接口；桌宠日常运行、Live2D、其他功能都不联网。对话内容以 OpenAI 兼容格式（`system` 人设 + 最近 12 条上下文）发送到该接口地址。
+- 带上下文记忆（最近 6 轮），可「清空对话」；请求超时 45 秒；Key 错误（401）、地址/模型不对（404）、额度不足（429）、断网、超时都会在面板里用中文提示原因。
+- 未配置 API Key 时点发送会提示先填写 Key，不会发起任何请求。
+- 自动化测试：`test/v16.js`（菜单项 + 本地模拟接口验证请求头/请求体/上下文 + 401/404/断网 + 面板发送/保存/清除 Key + Live2D 视线跟随与开关）。
 
 ---
 
@@ -330,13 +355,13 @@ npm run pack:win:inno     # 用 Inno Setup 把免安装目录打成安装器 →
 
 ```
 desktop-pet/
-├── main.js             主进程：透明窗口、拖动跟随、吸附、托盘、菜单、自启、多显示器、快捷键、番茄钟与统计、通知、皮肤/主题、好感度、定时提醒、自由漫游
+├── main.js             主进程：透明窗口、拖动跟随、吸附、托盘、菜单、自启、多显示器、快捷键、番茄钟与统计、通知、皮肤/主题、好感度、定时提醒、自由漫游、检查更新、视线跟随、AI 对话
 ├── preload.js          只暴露白名单 IPC 给页面
 ├── src/
 │   ├── index.html
-│   ├── style.css       呼吸/跳动/摇晃等动画、底部渐隐遮罩、气泡/番茄钟胶囊/HUD/面板样式、四套主题变量
-│   ├── renderer.js     三皮肤表情状态机（含 Live2D 加载/表情映射/画布透明度命中/视线跟随）、点击/双击/摸头/悬停/拖动、
-│   │                   逐像素鼠标命中、定时行为、随机表演、好感度 HUD、石头剪刀布/提醒面板、漫游朝向、TTS 语音开关
+│   ├── style.css       呼吸/跳动/摇晃等动画、底部渐隐遮罩、气泡/番茄钟胶囊/HUD/面板/AI 对话样式、四套主题变量
+│   ├── renderer.js     三皮肤表情状态机（含 Live2D 加载/表情映射/视线跟随/画布透明度命中）、点击/双击/摸头/悬停/拖动、
+│   │                   逐像素鼠标命中、定时行为、随机表演、好感度 HUD、石头剪刀布/提醒/AI 对话面板、漫游朝向、TTS 语音开关
 │   ├── lines.js        台词表
 │   ├── vendor/
 │   │   ├── pixi.min.js                  PixiJS 6.5.10（MIT）
@@ -364,6 +389,8 @@ desktop-pet/
     ├── skin.js           静态皮肤切换测试
     ├── live2d.js         Live2D 皮肤测试（模型加载/表情切换/画布逐像素命中/离开与回切）
     ├── eye.js            Live2D 视线跟随测试（鼠标移动→ focusController 变化 + 截图差异；移出窗口回中）
+    ├── update.js         检查更新测试（版本比较/菜单项/本地模拟接口各分支）
+    ├── v16.js            v1.6 新功能测试（Live2D 视线跟随 + 自带 API Key 的 AI 对话）
     ├── preview.js        原皮肤（9 表情）预览截图
     ├── preview-full.js   新皮肤（12 动作）预览截图
     ├── animate.js        原皮肤演示动画帧
@@ -383,6 +410,9 @@ xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox
 # Live2D 需要 WebGL：用 swiftshader 软件渲染，不能加 --disable-gpu
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/live2d.js
 xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/eye.js
+xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/update.js
+# v1.6：同时测 AI 对话（本地模拟接口）与 Live2D 视线跟随，需要 WebGL
+xvfb-run -a -s "-screen 0 1440x900x24" ./node_modules/.bin/electron --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader test/v16.js
 PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin/electron --no-sandbox --disable-gpu test/drag.js
 ```
 
@@ -402,6 +432,7 @@ PET_DISABLE_IGNORE=1 xvfb-run -a -s "-screen 0 1600x1000x24" ./node_modules/.bin
 - 新皮肤的十二宫格是从白底 JPG 抠的，边缘会有极轻微的 JPEG 压缩痕迹；身体内部的白衣服是完整的（只去除与画面边缘连通的白色）。
 - **Live2D 需要 WebGL**：极老的显卡 / 远程桌面 / 虚拟机没有 WebGL 时会自动退回全身动作静态皮肤；普通 Windows 10/11 机器都自带可用驱动。运行时切到 Live2D 若渲染画面为空（如软件 WebGL 下着色器编译失败），也会自动退回全身动作皮肤，详见第十节。
 - Live2D 页面 CSP 中开启了 `'unsafe-eval'`（pixi.js v6 渲染管线需要），页面只加载本地脚本、不加载任何远程内容；Electron 打包后不会再显示安全警告。
+- **AI 对话**默认不配置 Key，也不会上传任何数据；只有你在「AI 对话 → ⚙ 接口设置」填好自己的 Key 并点「发送」后，才会请求你填写的那个接口地址。Key 存于本机 `pet-config.json`（系统支持时经 `safeStorage` 加密），发送时只放在 `Authorization` 请求头里直连你填的接口。清理 Key 可在设置面板点「清除 Key」。
 - 打包体积约 265 MB（Electron 运行时本身 + Live2D 运行库与模型约 7 MB）。
 - 只打了 **win32-x64**；ARM 版 Windows 未打包。
 - 「开机自启」写的是当前用户注册表 `HKCU\...\Run`，移动 exe 位置后需要在菜单里重新开关一次。

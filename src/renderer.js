@@ -102,6 +102,7 @@
     tts: false,           // 语音朗读
     ttsRate: 1,
     theme: 'default',
+    eyeTrack: true,       // Live2D 视线跟随鼠标
     affinity: null,       // 好感度快照
     reminders: [],        // 定时提醒列表
   };
@@ -277,6 +278,12 @@
         expressions: l2d.expIndex,
         get curExp() { return l2d.curExp; },
         get role() { return st.role; },
+        lookAt: l2dLookAt,
+        lookReset: l2dLookReset,
+        get focus() {
+          const fc = model.internalModel && model.internalModel.focusController;
+          return fc ? { x: fc.targetX, y: fc.targetY } : null;
+        },
       };
     })().catch((err) => {
       l2d.failed = true;
@@ -309,6 +316,15 @@
     l2d.fitKey = key;
   }
 
+  /** 关闭「视线跟随鼠标」时视线立刻回到正前方 */
+  function l2dLookReset() {
+    if (!l2d.ready || !l2d.model) return;
+    try {
+      const fc = l2d.model.internalModel && l2d.model.internalModel.focusController;
+      if (fc) fc.focus(0, 0, true);
+    } catch (_) { /* ignore */ }
+  }
+
   function l2dStart() {
     if (l2d.app) l2d.app.ticker.start();
   }
@@ -317,9 +333,10 @@
   }
 
   /** Live2D 视线/头部跟随鼠标：用库自带的 focusController（内部带平滑），仅 Live2D 皮肤生效。
-   *  x/y 为 PIXI stage 坐标；画布铺满整个窗口时直接传 clientX/clientY 即可。 */
+   *  x/y 为 PIXI stage 坐标（可为任意全局坐标，只取方向）；鼠标在窗口外也跟随。
+   *  可在菜单「视线跟随鼠标」关闭（st.eyeTrack），睡着时不跟随。 */
   function l2dLookAt(x, y) {
-    if (!l2d.ready || !l2d.model || !SK.isLive2d) return;
+    if (!l2d.ready || !l2d.model || !SK.isLive2d || !st.eyeTrack || st.asleep) return;
     try { l2d.model.focus(x, y); } catch (_) { /* ignore */ }
   }
 
@@ -833,6 +850,7 @@
     panelBody.innerHTML = '';
     clearInterval(panelRefresh);
     panelRefresh = null;
+    panel.classList.toggle('ai', type === 'ai');
     panel.classList.add('show');
     panel.setAttribute('aria-hidden', 'false');
     hideBubble();
@@ -845,6 +863,7 @@
     if (!panelType) return;
     panelType = null;
     panel.classList.remove('show');
+    panel.classList.remove('ai');
     panel.setAttribute('aria-hidden', 'true');
     clearInterval(panelRefresh);
     panelRefresh = null;
@@ -1026,6 +1045,210 @@
     if (expired) renderRemList();
   }
 
+  // —— AI 对话（用户自己的 OpenAI 兼容接口 / API Key） ——
+  let aiHistory = [];          // [{ role: 'user' | 'assistant', content }]，仅在本次会话内保存
+  let aiSending = false;
+  let aiCfg = { baseUrl: '', model: '', hasKey: false, keyMask: '' };
+  const AI_INTRO = '点「⚙ 接口设置」填上你自己的 API Key 和接口地址，就可以和我聊天啦～';
+
+  function openAi() {
+    openPanel('ai', 'AI 对话');
+
+    const wrapEl = document.createElement('div');
+    wrapEl.className = 'ai-wrap';
+
+    const msgsEl = document.createElement('div');
+    msgsEl.className = 'ai-msgs';
+    msgsEl.id = 'ai-msgs';
+
+    const formEl = document.createElement('div');
+    formEl.className = 'ai-form';
+    const inputEl = document.createElement('input');
+    inputEl.type = 'text';
+    inputEl.id = 'ai-input';
+    inputEl.maxLength = 500;
+    inputEl.placeholder = '和我说点什么吧…';
+    inputEl.autocomplete = 'off';
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.id = 'ai-send';
+    sendBtn.className = 'hud-btn on';
+    sendBtn.textContent = '发送';
+    formEl.appendChild(inputEl);
+    formEl.appendChild(sendBtn);
+
+    const toolsEl = document.createElement('div');
+    toolsEl.className = 'ai-tools';
+    const setBtn = document.createElement('button');
+    setBtn.type = 'button';
+    setBtn.id = 'ai-toggle-settings';
+    setBtn.className = 'hud-btn';
+    setBtn.textContent = '⚙ 接口设置';
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.id = 'ai-clear-history';
+    clearBtn.className = 'hud-btn';
+    clearBtn.textContent = '清空对话';
+    toolsEl.appendChild(setBtn);
+    toolsEl.appendChild(clearBtn);
+
+    const settingsEl = document.createElement('div');
+    settingsEl.className = 'ai-settings';
+    settingsEl.id = 'ai-settings';
+    settingsEl.hidden = true;
+
+    const baseIn = document.createElement('input');
+    baseIn.type = 'text';
+    baseIn.id = 'ai-base';
+    baseIn.placeholder = '接口地址，如 https://api.openai.com/v1';
+    const modelIn = document.createElement('input');
+    modelIn.type = 'text';
+    modelIn.id = 'ai-model';
+    modelIn.placeholder = '模型名，如 gpt-4o-mini';
+    const keyIn = document.createElement('input');
+    keyIn.type = 'password';
+    keyIn.id = 'ai-key';
+    keyIn.placeholder = 'API Key（sk-…）';
+    keyIn.autocomplete = 'off';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'ai-save';
+    saveBtn.className = 'hud-btn on';
+    saveBtn.textContent = '保存';
+    const clearKeyBtn = document.createElement('button');
+    clearKeyBtn.type = 'button';
+    clearKeyBtn.id = 'ai-clear-key';
+    clearKeyBtn.className = 'hud-btn';
+    clearKeyBtn.textContent = '清除 Key';
+
+    const note = document.createElement('div');
+    note.className = 'ai-note';
+    note.textContent = 'Key 只保存在本机，只有你点「发送」时才会请求你填写的接口；请勿把 Key 泄露给他人。';
+
+    [baseIn, modelIn, keyIn, saveBtn, clearKeyBtn, note].forEach((el) => settingsEl.appendChild(el));
+
+    wrapEl.appendChild(msgsEl);
+    wrapEl.appendChild(formEl);
+    wrapEl.appendChild(toolsEl);
+    wrapEl.appendChild(settingsEl);
+    panelBody.appendChild(wrapEl);
+
+    const scrollBottom = () => { msgsEl.scrollTop = msgsEl.scrollHeight; };
+    const addMsg = (cls, text) => {
+      const d = document.createElement('div');
+      d.className = 'ai-msg ' + cls;
+      d.textContent = text;
+      msgsEl.appendChild(d);
+      scrollBottom();
+      return d;
+    };
+    const showIntro = () => addMsg('note ai-intro', AI_INTRO);
+
+    // 先显示当前会话记录（重开面板不丢）
+    if (!aiHistory.length) showIntro();
+    else aiHistory.forEach((m) => addMsg(m.role === 'user' ? 'user' : 'pet', m.content));
+
+    const applyCfg = () => {
+      baseIn.value = aiCfg.baseUrl || '';
+      modelIn.value = aiCfg.model || '';
+      keyIn.value = '';
+      keyIn.placeholder = aiCfg.hasKey ? ('已保存 ' + (aiCfg.keyMask || '') + '，留空不修改') : 'API Key（sk-…）';
+    };
+    const apiReady = !!(api && api.aiConfig);
+    applyCfg();
+    if (apiReady) {
+      Promise.resolve(api.aiConfig()).then((c) => {
+        if (c) { aiCfg = c; applyCfg(); }
+      }).catch(() => {});
+    }
+
+    setBtn.addEventListener('click', () => { settingsEl.hidden = !settingsEl.hidden; });
+    settingsEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
+
+    saveBtn.addEventListener('click', () => {
+      if (!apiReady) return;
+      api.aiSetConfig({
+        baseUrl: baseIn.value.trim(),
+        model: modelIn.value.trim(),
+        apiKey: keyIn.value,
+      }).then((res) => {
+        if (!res || !res.ok) {
+          addMsg('note ai-status', (res && res.error) || '保存失败');
+          return;
+        }
+        aiCfg = res.config || aiCfg;
+        applyCfg();
+        addMsg('note ai-status', '已保存，可以开始对话啦～');
+      }).catch(() => addMsg('note ai-status', '保存失败'));
+    });
+
+    clearKeyBtn.addEventListener('click', () => {
+      if (!apiReady) return;
+      api.aiSetConfig({ baseUrl: baseIn.value.trim(), model: modelIn.value.trim(), clearKey: true }).then((res) => {
+        if (res && res.ok) {
+          aiCfg = res.config || aiCfg;
+          applyCfg();
+          addMsg('note ai-status', '已清除保存的 Key');
+        } else {
+          addMsg('note ai-status', (res && res.error) || '清除失败');
+        }
+      }).catch(() => addMsg('note ai-status', '清除失败'));
+    });
+
+    clearBtn.addEventListener('click', () => {
+      aiHistory = [];
+      msgsEl.innerHTML = '';
+      showIntro();
+    });
+
+    const doSend = async () => {
+      if (aiSending) return;
+      const text = inputEl.value.trim();
+      if (!text) return;
+      if (!apiReady) { addMsg('note ai-status', '当前环境不支持 AI 对话'); return; }
+      let cfg = aiCfg;
+      try { cfg = (await api.aiConfig()) || aiCfg; aiCfg = cfg; } catch (_) { /* 用缓存 */ }
+      if (!cfg || !cfg.hasKey) {
+        settingsEl.hidden = false;
+        addMsg('note ai-status', '还没有配置 API Key，请先在「⚙ 接口设置」里填写并保存。');
+        keyIn.focus();
+        return;
+      }
+      inputEl.value = '';
+      addMsg('user', text);
+      aiHistory.push({ role: 'user', content: text });
+      if (aiHistory.length > 12) aiHistory = aiHistory.slice(-12);
+      aiSending = true;
+      sendBtn.disabled = true;
+      sendBtn.textContent = '…';
+      const typing = addMsg('note ai-status', '正在思考…');
+      let res = null;
+      try {
+        res = await api.aiChat(aiHistory.slice());
+      } catch (_) {
+        res = { ok: false, error: '调用失败' };
+      }
+      aiSending = false;
+      sendBtn.disabled = false;
+      sendBtn.textContent = '发送';
+      if (typing && typing.parentNode) typing.parentNode.removeChild(typing);
+      if (!res || !res.ok || !res.reply) {
+        aiHistory.pop(); // 失败的这轮不留在上下文里，方便重发
+        addMsg('note ai-status', '发送失败：' + ((res && res.error) || '未知错误'));
+        return;
+      }
+      aiHistory.push({ role: 'assistant', content: res.reply });
+      addMsg('pet', res.reply);
+      say(res.reply);
+      if (!st.busy) hold('happy', 1600, { anim: 'hop', line: false });
+    };
+    sendBtn.addEventListener('click', doSend);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) doSend();
+      e.stopPropagation();
+    });
+  }
+
   panelClose.addEventListener('click', closePanel);
 
   // ---------- 顶部语音开关按钮 ----------
@@ -1066,7 +1289,7 @@
   async function init() {
     let cfg = {
       talk: true, fade: false, chime: true, eyeRest: false, pomodoro: null, skin: 'live2d',
-      tts: false, ttsRate: 1, theme: 'default', roam: true, affinity: null, reminders: [],
+      tts: false, ttsRate: 1, theme: 'default', roam: true, eyeTrack: true, affinity: null, reminders: [],
     };
     try { cfg = await api.init(); } catch (_) { /* 非 Electron 环境预览时忽略 */ }
 
@@ -1082,7 +1305,9 @@
     st.tts = !!cfg.tts;
     st.ttsRate = Number(cfg.ttsRate) || 1;
     applyTtsUi();
+    st.theme = cfg.theme;
     stage.dataset.theme = cfg.theme || 'default';
+    st.eyeTrack = cfg.eyeTrack !== false;
     st.reminders = Array.isArray(cfg.reminders) ? cfg.reminders : [];
     if (cfg.affinity) renderAffinity(cfg.affinity);
     stage.classList.toggle('float', !!cfg.fade);
@@ -1108,6 +1333,10 @@
           applyTtsUi();
         }
         if (typeof s.ttsRate === 'number') { st.ttsRate = s.ttsRate; applyTtsUi(); }
+        if (typeof s.eyeTrack === 'boolean') {
+          st.eyeTrack = s.eyeTrack;
+          if (!s.eyeTrack) l2dLookReset();
+        }
         if (s.affinity) renderAffinity(s.affinity);
         stage.classList.toggle('float', !!s.fade);
       });
@@ -1181,6 +1410,14 @@
       // —— 互动面板入口 ——
       api.on('pet:rps-panel', () => openRps());
       api.on('pet:reminder-panel', () => openReminders());
+      api.on('pet:ai-panel', () => openAi());
+
+      // —— Live2D 视线跟随鼠标：主进程发来窗口内坐标 ——
+      api.on('pet:cursor', (p) => {
+        if (!p || !st.eyeTrack || !SK.isLive2d || !l2d.ready || st.asleep) return;
+        const r = l2dHost.getBoundingClientRect();
+        l2dLookAt(p.x - r.left, p.y - r.top);
+      });
 
       // —— 定时提醒 ——
       api.on('pet:reminders', (list) => {

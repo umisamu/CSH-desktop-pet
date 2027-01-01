@@ -1,7 +1,7 @@
 // CSH娘桌宠 · Electron 主进程
 // 负责：透明置顶窗口、拖动吸附、鼠标穿透、右键菜单、托盘、开机自启、多显示器、
 //       全局快捷键、番茄钟计时与统计、系统通知、好感度、定时提醒、自由漫游
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, Notification, dialog, protocol, shell, net, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -135,6 +135,13 @@ const DEFAULTS = {
   ttsRate: 1,         // 语速 0.5 ~ 2
   theme: 'default',   // 气泡主题
   roam: true,         // 自由漫游
+  eyeTrack: true,     // Live2D 视线跟随鼠标
+  ai: {               // 用户自己的 OpenAI 兼容接口（默认未配置，不联网）
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+    apiKey: '',       // 未加密时的明文 Key（仅当系统安全存储不可用时使用）
+    keyEnc: '',       // safeStorage 加密后的 Key（base64）
+  },
   affinity: 0,        // 好感度累计点数
   stats: { date: '', count: 0, minutes: 0 }, // 今日番茄钟统计
   reminders: [],      // 定时提醒 [{ id, text, at }]
@@ -174,6 +181,15 @@ function loadConfig() {
   // 重启后丢弃已经过期的提醒，保留还没到点的
   const now = Date.now();
   config.reminders = config.reminders.filter((r) => r && typeof r === 'object' && r.at > now);
+  // AI 配置：老配置里没有 ai 字段，补齐并清洗
+  if (typeof config.eyeTrack !== 'boolean') config.eyeTrack = true;
+  const ai = config.ai && typeof config.ai === 'object' ? config.ai : {};
+  config.ai = {
+    baseUrl: String(ai.baseUrl || DEFAULTS.ai.baseUrl).trim().slice(0, 300) || DEFAULTS.ai.baseUrl,
+    model: String(ai.model || DEFAULTS.ai.model).trim().slice(0, 100) || DEFAULTS.ai.model,
+    apiKey: typeof ai.apiKey === 'string' ? ai.apiKey.trim().slice(0, 500) : '',
+    keyEnc: typeof ai.keyEnc === 'string' ? ai.keyEnc.slice(0, 2000) : '',
+  };
 }
 function saveConfig() {
   try {
@@ -293,6 +309,7 @@ function notifyState() {
     ttsRate: config.ttsRate,
     theme: config.theme,
     roam: config.roam,
+    eyeTrack: config.eyeTrack !== false,
     affinity: affinitySnapshot(),
     stats: statsSnapshot(),
   });
@@ -822,6 +839,183 @@ async function checkUpdates(opts) {
   }
 }
 
+// ---------- AI 对话（用户自己的 OpenAI 兼容接口） ----------
+// Key 只存在本机配置里：优先用系统安全存储（Windows DPAPI）加密，存不了才退回明文。
+// 只有点「发送」时才会联网请求用户填写的接口地址。
+const AI_SYSTEM_PROMPT = '你是「CSH娘」，一位住在用户桌面右下角的可爱蓝发桌宠少女。请用简体中文、自然口语、简短地回应（一般不超过 80 字、最多 3 句），可以偶尔加颜文字或句尾「～」。不要自称 AI 助手，不要输出 Markdown 代码块。遇到不确定的事要坦诚说明。';
+const AI_MAX_HISTORY = 12;       // 最多带最近 12 条消息做上下文
+const AI_MAX_CONTENT = 4000;     // 单条消息最大长度
+const AI_MAX_TOTAL = 12000;      // 上下文总长度上限
+
+function aiKeyAvailable() {
+  try { return !!safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
+}
+
+/** 读取已保存的 API Key（明文或解密后的） */
+function getAiKey() {
+  const ai = config.ai || {};
+  if (ai.keyEnc && aiKeyAvailable()) {
+    try {
+      return safeStorage.decryptString(Buffer.from(ai.keyEnc, 'base64'));
+    } catch (err) {
+      logStartup('AI Key 解密失败: ' + String((err && err.message) || err));
+    }
+  }
+  return ai.apiKey || '';
+}
+
+function maskKey(key) {
+  if (!key) return '';
+  if (key.length <= 8) return '••••';
+  return key.slice(0, 3) + '••••' + key.slice(-4);
+}
+
+/** 给渲染进程看的配置（绝不返回完整 Key） */
+function aiPublicConfig() {
+  const ai = config.ai || DEFAULTS.ai;
+  const key = getAiKey();
+  return { baseUrl: ai.baseUrl, model: ai.model, hasKey: !!key, keyMask: maskKey(key) };
+}
+
+/** 保存 AI 设置：apiKey 留空表示不修改已保存的 Key；clearKey=true 清空 Key */
+function setAiConfig(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const ai = config.ai || (config.ai = { ...DEFAULTS.ai });
+  const baseUrl = String(p.baseUrl === undefined ? ai.baseUrl : p.baseUrl).trim().slice(0, 300).replace(/\/+$/, '');
+  const model = String(p.model === undefined ? ai.model : p.model).trim().slice(0, 100);
+  if (!baseUrl) return { ok: false, error: '请填写接口地址，例如 https://api.openai.com/v1' };
+  try {
+    const u = new URL(baseUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('bad protocol');
+  } catch (_) {
+    return { ok: false, error: '接口地址格式不对，需要以 http:// 或 https:// 开头' };
+  }
+  if (!model) return { ok: false, error: '请填写模型名称，例如 gpt-4o-mini' };
+
+  ai.baseUrl = baseUrl;
+  ai.model = model;
+  if (p.clearKey) {
+    ai.apiKey = '';
+    ai.keyEnc = '';
+  } else if (typeof p.apiKey === 'string' && p.apiKey.trim()) {
+    const key = p.apiKey.trim().slice(0, 500);
+    if (aiKeyAvailable()) {
+      try {
+        ai.keyEnc = safeStorage.encryptString(key).toString('base64');
+        ai.apiKey = '';
+      } catch (_) {
+        ai.keyEnc = '';
+        ai.apiKey = key;
+      }
+    } else {
+      ai.keyEnc = '';
+      ai.apiKey = key;
+    }
+  }
+  config.ai = ai;
+  saveConfig();
+  rebuildMenu();
+  return { ok: true, config: aiPublicConfig() };
+}
+
+function aiHttpError(res, bodyText) {
+  let detail = '';
+  try {
+    const j = JSON.parse(bodyText);
+    detail = (j && j.error && (j.error.message || j.error.code || j.error.type)) || '';
+  } catch (_) { /* 非 JSON 响应 */ }
+  const msg = String(detail || bodyText || '').replace(/\s+/g, ' ').slice(0, 160);
+  if (res.status === 401) return 'API Key 无效或已过期（401）' + (msg ? '：' + msg : '');
+  if (res.status === 403) return '没有权限访问该接口（403）' + (msg ? '：' + msg : '');
+  if (res.status === 404) return '接口地址或模型名不对（404）' + (msg ? '：' + msg : '');
+  if (res.status === 429) return '请求太频繁或余额/额度不足（429）' + (msg ? '：' + msg : '');
+  return '接口返回错误（HTTP ' + res.status + '）' + (msg ? '：' + msg : '');
+}
+
+/** 调用 OpenAI 兼容的 /chat/completions 接口；测试可传 fetchImpl / timeoutMs */
+async function aiChatRequest(history, opts) {
+  opts = opts || {};
+  const ai = config.ai || DEFAULTS.ai;
+  const key = getAiKey();
+  if (!key) return { ok: false, error: '还没有配置 API Key，请点「⚙ 接口设置」填写并保存' };
+  const base = String(ai.baseUrl || '').replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(base)) return { ok: false, error: '接口地址格式不对，请检查 AI 设置' };
+  const model = String(ai.model || '').trim();
+  if (!model) return { ok: false, error: '请先在 AI 设置里填写模型名称' };
+
+  const msgs = [{ role: 'system', content: AI_SYSTEM_PROMPT }];
+  const list = Array.isArray(history) ? history.slice(-AI_MAX_HISTORY) : [];
+  let total = 0;
+  for (const m of list) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+    const content = String(m.content || '').trim().slice(0, AI_MAX_CONTENT);
+    if (!content) continue;
+    if (total + content.length > AI_MAX_TOTAL) break;
+    total += content.length;
+    msgs.push({ role: m.role, content });
+  }
+  if (!msgs.some((m) => m.role === 'user')) return { ok: false, error: '请输入想说的话' };
+
+  const fetchFn = opts.fetchImpl || ((u, o) => net.fetch(u, Object.assign({}, o, { redirect: 'follow' })));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs || 45000);
+  try {
+    const res = await fetchFn(base + '/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key,
+      },
+      body: JSON.stringify({ model, messages: msgs }),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      const error = aiHttpError(res, text);
+      logStartup('AI 对话失败: ' + error);
+      return { ok: false, error };
+    }
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) { /* ignore */ }
+    let reply = data && data.choices && data.choices[0] && data.choices[0].message
+      ? data.choices[0].message.content : '';
+    if (Array.isArray(reply)) {
+      reply = reply.map((x) => (x && typeof x === 'object' ? (x.text || '') : String(x || ''))).join('');
+    }
+    reply = String(reply || '').trim();
+    if (!reply) return { ok: false, error: '接口返回了空内容，请检查模型名是否正确' };
+    return { ok: true, reply: reply.slice(0, AI_MAX_CONTENT), model: (data && data.model) || model };
+  } catch (err) {
+    if (err && err.name === 'AbortError') return { ok: false, error: '请求超时，请检查网络或接口地址' };
+    const msg = String((err && err.message) || err);
+    logStartup('AI 对话请求异常: ' + msg);
+    return { ok: false, error: '无法连接到 AI 接口：' + msg };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- 视线跟随：定时把鼠标屏幕坐标换算成窗口内坐标发给渲染进程 ----------
+let cursorTimer = null;
+let lastCursorKey = '';
+function startCursorTracking() {
+  clearInterval(cursorTimer);
+  cursorTimer = setInterval(() => {
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    if (!config.eyeTrack || config.skin !== 'live2d') return;
+    let c = null;
+    try { c = screen.getCursorScreenPoint(); } catch (_) { return; }
+    if (!c) return;
+    const b = win.getContentBounds();
+    const x = Math.round(c.x - b.x);
+    const y = Math.round(c.y - b.y);
+    const key = x + ',' + y;
+    if (key === lastCursorKey) return;
+    lastCursorKey = key;
+    send('pet:cursor', { x, y });
+  }, 50);
+}
+
 function buildMenuTemplate() {
   const remain = pomoRemain();
   const mm = String(Math.floor(remain / 60)).padStart(2, '0');
@@ -843,6 +1037,7 @@ function buildMenuTemplate() {
 
   template.push(
     { label: '说句话', click: () => send('pet:talk') },
+    { label: 'AI 对话…', click: () => send('pet:ai-panel') },
     {
       label: '换个表情',
       submenu: (SKINS[config.skin] || SKINS.full).roles.map((role, i) => ({
@@ -927,6 +1122,16 @@ function buildMenuTemplate() {
           click: (item) => { config.eyeRest = item.checked; saveConfig(); notifyState(); },
         },
       ],
+    },
+    {
+      label: '视线跟随鼠标',
+      type: 'checkbox',
+      checked: config.eyeTrack !== false,
+      click: (item) => {
+        config.eyeTrack = item.checked;
+        saveConfig();
+        notifyState();
+      },
     },
     {
       label: '自由漫游',
@@ -1043,6 +1248,7 @@ function setupIPC() {
     ttsRate: config.ttsRate,
     theme: config.theme,
     roam: config.roam,
+    eyeTrack: config.eyeTrack !== false,
     affinity: affinitySnapshot(),
     stats: statsSnapshot(),
     reminders: config.reminders || [],
@@ -1140,6 +1346,11 @@ function setupIPC() {
   // 今日统计
   ipcMain.handle('pet:stats', () => statsSnapshot());
   ipcMain.handle('pet:check-update', () => checkUpdates({ manual: true }));
+
+  // AI 对话（用户自己的 API Key，Key 不回传渲染进程）
+  ipcMain.handle('pet:ai-config', () => aiPublicConfig());
+  ipcMain.handle('pet:ai-set-config', (_e, payload) => setAiConfig(payload));
+  ipcMain.handle('pet:ai-chat', (_e, messages) => aiChatRequest(messages));
 }
 
 // ---------- 生命周期 ----------
@@ -1161,6 +1372,7 @@ if (!gotLock) {
       try { registerPetProtocol(); } catch (err) { logStartup('registerPetProtocol 失败: ' + ((err && err.stack) || err)); }
       setupIPC();
       createWindow();
+      startCursorTracking();
       createTray();
       registerHotkeys();
       scheduleRoam();
@@ -1179,10 +1391,10 @@ if (!gotLock) {
     }
   });
 
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); clearTimeout(roamTimer); cancelRoam(true); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); clearTimeout(roamTimer); clearInterval(cursorTimer); cancelRoam(true); });
 
   // 托盘常驻，不随窗口关闭而退出
   app.on('window-all-closed', (e) => { e.preventDefault && e.preventDefault(); });
 }
 
-module.exports = { compareVersions, checkUpdates, buildMenuTemplate };
+module.exports = { compareVersions, checkUpdates, buildMenuTemplate, aiChatRequest, setAiConfig, aiPublicConfig };

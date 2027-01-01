@@ -1,7 +1,7 @@
 {
   "name": "lan-desktop-pet",
   "productName": "CSH娘桌宠",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "一只半身的蓝发 Q 版桌面宠物（Electron）",
   "main": "main.js",
   "private": true,
