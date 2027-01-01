@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('pet', {
 
   // 语音 / 主题 / 漫游
   setTts: (v) => ipcRenderer.invoke('pet:set-tts', v),
+  setEyeTrack: (v) => ipcRenderer.invoke('pet:set-eye-track', v),
   setTtsRate: (r) => ipcRenderer.invoke('pet:set-tts-rate', r),
   setTheme: (t) => ipcRenderer.invoke('pet:set-theme', t),
   setRoam: (v) => ipcRenderer.invoke('pet:set-roam', v),

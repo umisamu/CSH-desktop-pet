@@ -624,6 +624,13 @@ function setTts(on) {
   notifyState();
 }
 
+function setEyeTrack(on) {
+  config.eyeTrack = !!on;
+  saveConfig();
+  rebuildMenu();
+  notifyState();
+}
+
 function setTtsRate(rate) {
   config.ttsRate = Math.min(2, Math.max(0.5, Number(rate) || 1));
   saveConfig();
@@ -1330,6 +1337,7 @@ function setupIPC() {
 
   // 语音 / 主题 / 漫游
   ipcMain.handle('pet:set-tts', (_e, on) => { setTts(on); return true; });
+  ipcMain.handle('pet:set-eye-track', (_e, on) => { setEyeTrack(on); return true; });
   ipcMain.handle('pet:set-tts-rate', (_e, rate) => { setTtsRate(rate); return true; });
   ipcMain.handle('pet:set-theme', (_e, theme) => { setTheme(theme); return true; });
   ipcMain.handle('pet:set-roam', (_e, on) => { setRoam(on); return true; });

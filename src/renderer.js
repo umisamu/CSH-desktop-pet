@@ -64,6 +64,7 @@
   const timerClock = document.getElementById('timer-clock');
   const hud = document.getElementById('hud');
   const btnTts = document.getElementById('btn-tts');
+  const btnEye = document.getElementById('btn-eye');
   const affinityLv = document.getElementById('affinity-lv');
   const affinityFill = document.getElementById('affinity-fill');
   const panel = document.getElementById('panel');
@@ -142,6 +143,14 @@
     btnTts.textContent = st.tts ? '🔊' : '🔇';
     btnTts.title = st.tts ? `语音朗读：开（语速 ${st.ttsRate}）` : '语音朗读：关';
     btnTts.setAttribute('aria-pressed', st.tts ? 'true' : 'false');
+  }
+  function applyEyeUi() {
+    if (!btnEye) return;
+    btnEye.classList.toggle('on', !!st.eyeTrack);
+    btnEye.classList.toggle('off', !st.eyeTrack);
+    btnEye.textContent = st.eyeTrack ? '👀' : '🙈';
+    btnEye.title = st.eyeTrack ? '视线跟随鼠标：开（点击关闭）' : '视线跟随鼠标：关（点击开启）';
+    btnEye.setAttribute('aria-pressed', st.eyeTrack ? 'true' : 'false');
   }
   function cancelSpeech() {
     try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
@@ -1260,6 +1269,16 @@
     else cancelSpeech();
   });
 
+  // ---------- 顶部视线跟随开关按钮 ----------
+  if (btnEye) {
+    btnEye.addEventListener('click', () => {
+      st.eyeTrack = !st.eyeTrack;
+      applyEyeUi();
+      if (!st.eyeTrack) l2dLookReset();
+      if (api && api.setEyeTrack) api.setEyeTrack(st.eyeTrack);
+    });
+  }
+
   // ---------- 整点报时 / 护眼提醒 / 提醒倒计时 ----------
   function startTimers() {
     setInterval(() => {
@@ -1308,6 +1327,7 @@
     st.theme = cfg.theme;
     stage.dataset.theme = cfg.theme || 'default';
     st.eyeTrack = cfg.eyeTrack !== false;
+    applyEyeUi();
     st.reminders = Array.isArray(cfg.reminders) ? cfg.reminders : [];
     if (cfg.affinity) renderAffinity(cfg.affinity);
     stage.classList.toggle('float', !!cfg.fade);
@@ -1335,6 +1355,7 @@
         if (typeof s.ttsRate === 'number') { st.ttsRate = s.ttsRate; applyTtsUi(); }
         if (typeof s.eyeTrack === 'boolean') {
           st.eyeTrack = s.eyeTrack;
+          applyEyeUi();
           if (!s.eyeTrack) l2dLookReset();
         }
         if (s.affinity) renderAffinity(s.affinity);

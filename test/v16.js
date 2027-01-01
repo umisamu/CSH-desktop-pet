@@ -187,6 +187,33 @@ app.whenReady().then(async () => {
   await sleep(200);
   report.eyeOffStill = await js(`(() => { const f = window.__cshL2d.focus; return { x: f.x, y: f.y }; })()`);
 
+  // 15) HUD 视线跟随关闭按钮：点击关闭/开启，并同步配置
+  report.btnEyeBefore = await js(`({
+    exists: !!document.getElementById('btn-eye'),
+    icon: document.getElementById('btn-eye').textContent,
+    on: document.getElementById('btn-eye').classList.contains('on'),
+  })`);
+  await js(`document.getElementById('btn-eye').click()`);
+  await sleep(300);
+  report.btnEyeOn = await js(`({
+    icon: document.getElementById('btn-eye').textContent,
+    on: document.getElementById('btn-eye').classList.contains('on'),
+    title: document.getElementById('btn-eye').title,
+  })`);
+  report.btnEyeOnCfg = (await js(`window.pet.init()`)).eyeTrack;
+  win.webContents.send('pet:cursor', { x: 300, y: 50 });
+  await sleep(200);
+  report.btnEyeOnFocus = await js(`(() => { const f = window.__cshL2d.focus; return { x: f.x, y: f.y }; })()`);
+  await js(`document.getElementById('btn-eye').click()`);
+  await sleep(300);
+  report.btnEyeOff = await js(`({
+    icon: document.getElementById('btn-eye').textContent,
+    on: document.getElementById('btn-eye').classList.contains('on'),
+    title: document.getElementById('btn-eye').title,
+  })`);
+  report.btnEyeOffCfg = (await js(`window.pet.init()`)).eyeTrack;
+  report.btnEyeOffFocus = await js(`(() => { const f = window.__cshL2d.focus; return { x: f.x, y: f.y }; })()`);
+
   console.log('V16_REPORT_BEGIN');
   console.log(JSON.stringify(report, null, 2));
   console.log('V16_REPORT_END');
